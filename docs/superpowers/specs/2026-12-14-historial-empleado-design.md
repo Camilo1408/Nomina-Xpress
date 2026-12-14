@@ -94,8 +94,9 @@ los días inactivos; el servidor rechaza turnos en esos días.
 1. Crea las tablas e índices si no existen.
 2. Por cada empleado sin tarifas: una fila `effectiveFrom = '2000-01-01'` con su tarifa actual.
 3. Por cada empleado sin periodos: `startDate = '2000-01-01'`; si está inactivo,
-   `endDate` = fecha del último `DEACTIVATE` en `AuditLog`, o su último registro de horas,
-   o la fecha de `updatedAt`, en ese orden.
+   `endDate` = su último registro de horas, o la fecha del último `DEACTIVATE` en
+   `AuditLog`, o la de `updatedAt`, en ese orden. El registro va primero: en Fiori los
+   inactivos se desactivaron en una limpieza meses después de su último día trabajado.
 
 Hay que correrla en demo y en Fiori antes de desplegar.
 

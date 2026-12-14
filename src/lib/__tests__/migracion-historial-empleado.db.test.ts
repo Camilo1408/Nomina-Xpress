@@ -43,8 +43,8 @@ afterAll(async () => {
 describe("turso-migrate-historial-empleado", () => {
   it("crea el historial con el estado actual y es idempotente", async () => {
     const a = await seedTenant("a");
-    // Luis está inactivo: su DEACTIVATE quedó en la auditoría el 6/11 (hora de Colombia)
-    // y su último registro de horas es del 5/11.
+    // Luis está inactivo: su último registro de horas es del 5/11 y su DEACTIVATE quedó en
+    // la auditoría el 6/11 (hora de Colombia).
     await prisma.employee.update({ where: { id: a.luis.id }, data: { active: false } });
     await prisma.timeEntry.create({
       data: {
@@ -72,23 +72,46 @@ describe("turso-migrate-historial-empleado", () => {
     const periods = await prisma.employeeActivePeriod.findMany();
     expect(periods).toHaveLength(2);
     expect(periods.find((p) => p.employeeId === a.ana.id)).toMatchObject({ startDate: "2000-01-01", endDate: null });
-    // 2026-11-07T02:00Z es el 6/11 a las 21:00 en Colombia.
-    expect(periods.find((p) => p.employeeId === a.luis.id)).toMatchObject({ startDate: "2000-01-01", endDate: "2026-11-06" });
+    // Su último día es el del último registro (5/11), no el de la desactivación (6/11).
+    expect(periods.find((p) => p.employeeId === a.luis.id)).toMatchObject({ startDate: "2000-01-01", endDate: "2026-11-05" });
   });
 
-  it("sin auditoría usa el último registro de horas del inactivo", async () => {
+  it("una desactivación muy posterior al último registro no lo deja activo hasta esa fecha", async () => {
+    // Caso real: limpieza de inactivos meses después de su último día trabajado.
     const a = await seedTenant("a");
     await prisma.employee.update({ where: { id: a.luis.id }, data: { active: false } });
     await prisma.timeEntry.create({
       data: {
-        tenantId: a.tenantId, employeeId: a.luis.id, date: "2026-10-20",
-        checkIn: new Date("2026-10-20T08:00:00-05:00"), checkOut: new Date("2026-10-20T16:00:00-05:00"),
+        tenantId: a.tenantId, employeeId: a.luis.id, date: "2026-07-13",
+        checkIn: new Date("2026-07-13T08:00:00-05:00"), checkOut: new Date("2026-07-13T16:00:00-05:00"),
+      },
+    });
+    await prisma.auditLog.create({
+      data: {
+        tenantId: a.tenantId, username: "admin", role: "ADMIN", action: "DEACTIVATE", module: "EMPLOYEES",
+        entityId: a.luis.id, description: "Desactivó", createdAt: new Date("2026-11-16T15:00:00Z"),
       },
     });
     await sinHistorial();
     run();
     const luis = await prisma.employeeActivePeriod.findFirstOrThrow({ where: { employeeId: a.luis.id } });
-    expect(luis.endDate).toBe("2026-10-20");
+    expect(luis.endDate).toBe("2026-07-13");
+  });
+
+  it("sin registros de horas usa la fecha de la desactivación en la auditoría", async () => {
+    const a = await seedTenant("a");
+    await prisma.employee.update({ where: { id: a.luis.id }, data: { active: false } });
+    await prisma.auditLog.create({
+      data: {
+        tenantId: a.tenantId, username: "admin", role: "ADMIN", action: "DEACTIVATE", module: "EMPLOYEES",
+        entityId: a.luis.id, description: "Desactivó", createdAt: new Date("2026-11-07T02:00:00Z"),
+      },
+    });
+    await sinHistorial();
+    run();
+    const luis = await prisma.employeeActivePeriod.findFirstOrThrow({ where: { employeeId: a.luis.id } });
+    // 2026-11-07T02:00Z es el 6/11 a las 21:00 en Colombia.
+    expect(luis.endDate).toBe("2026-11-06");
   });
 
   it("el rollback borra las dos tablas y volver a migrar las recrea", async () => {

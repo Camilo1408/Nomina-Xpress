@@ -8,8 +8,11 @@
  *  - Tarifa: una fila por empleado con vigencia 2000-01-01 y su valor de hora actual. Todo
  *    lo ya registrado se sigue pagando igual: ningún reporte cambia al desplegar.
  *  - Periodo: desde 2000-01-01. Si el empleado está inactivo, el último día trabajado es la
- *    fecha (hora de Colombia) de su último DEACTIVATE en la auditoría; si no la hay, la de
- *    su último registro de horas; si tampoco, la de su `updatedAt`.
+ *    fecha de su último registro de horas; si no tiene ninguno, la (hora de Colombia) de su
+ *    último DEACTIVATE en la auditoría; si tampoco, la de su `updatedAt`.
+ *    El registro va primero porque una desactivación puede ser muy posterior al último día
+ *    trabajado (limpiezas): con la fecha de auditoría figuraría en quincenas sin horas y
+ *    recibiría ahí los bonos fijos completos.
  *
  * Usa `@libsql/client`, el mismo cliente de la app: sirve para `file:./dev.db` y para Turso.
  *
@@ -128,10 +131,8 @@ async function migrate() {
     let endDate = null;
     if (!Number(e.active)) {
       inactivos += 1;
-      const candidates = [colombiaDate(e.deactivatedAt), e.lastEntry ? String(e.lastEntry) : null, colombiaDate(e.updatedAt)];
+      const candidates = [e.lastEntry ? String(e.lastEntry) : null, colombiaDate(e.deactivatedAt), colombiaDate(e.updatedAt)];
       endDate = candidates.find((d) => d) ?? HISTORY_START;
-      // Nunca antes de su último registro: esas horas deben seguir en su quincena.
-      if (e.lastEntry && String(e.lastEntry) > endDate) endDate = String(e.lastEntry);
     }
     return {
       sql: `INSERT INTO "EmployeeActivePeriod" ("id", "tenantId", "employeeId", "startDate", "endDate") VALUES (?, ?, ?, ?, ?)`,
