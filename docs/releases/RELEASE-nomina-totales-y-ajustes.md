@@ -1,7 +1,7 @@
 # Release — Nómina: totales del PDF/Excel y ajustes por período
 
 Checklist de despliegue para la rama `fix/nomina-totales-y-ajustes`.
-Reglas generales en [DESPLIEGUES.md](../DESPLIEGUES.md).
+Reglas generales en [DESPLIEGUES.md](../operacion/DESPLIEGUES.md).
 
 ## Qué entra
 

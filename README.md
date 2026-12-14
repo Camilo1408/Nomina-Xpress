@@ -12,13 +12,14 @@ bonos y descuentos, y genera **reportes PDF/Excel** quincenales y mensuales.
 | Documento | Para quién | Contenido |
 |---|---|---|
 | **README.md** (este) | Todos | Resumen + arranque rápido. |
-| [DOCUMENTACION_COMPLETA_DEL_PROYECTO.md](DOCUMENTACION_COMPLETA_DEL_PROYECTO.md) | Desarrolladores / mantenedores | Arquitectura, base de datos, módulos, reglas de negocio, seguridad, despliegue, mantenimiento. |
-| [MANUAL_DE_USUARIO.md](MANUAL_DE_USUARIO.md) | Cliente final | Cómo usar cada funcionalidad, paso a paso, por rol. |
-| [DESPLIEGUES.md](DESPLIEGUES.md) | DevOps | Código base único + despliegues por env vars, runbook de promoción, alta de clientes. |
-| [BACKUP.md](BACKUP.md) | DevOps | Backups cifrados de Turso (GitHub Actions) y restauración. |
-| [docs/INTEGRACION_INVENTARIO.md](docs/INTEGRACION_INVENTARIO.md) | Desarrolladores | Contrato de permisos con el módulo externo de inventario. |
+| [DOCUMENTACION_COMPLETA_DEL_PROYECTO.md](docs/tecnica/DOCUMENTACION_COMPLETA_DEL_PROYECTO.md) | Desarrolladores / mantenedores | Arquitectura, base de datos, módulos, reglas de negocio, seguridad, despliegue, mantenimiento. |
+| [MANUAL_DE_USUARIO.md](docs/manual/MANUAL_DE_USUARIO.md) | Cliente final | Cómo usar cada funcionalidad, paso a paso, por rol. |
+| [DESPLIEGUES.md](docs/operacion/DESPLIEGUES.md) | DevOps | Código base único + despliegues por env vars, runbook de promoción, alta de clientes. |
+| [BACKUP.md](docs/operacion/BACKUP.md) | DevOps | Backups cifrados de Turso (GitHub Actions) y restauración. |
+| [INTEGRACION_INVENTARIO.md](docs/tecnica/INTEGRACION_INVENTARIO.md) | Desarrolladores | Contrato de permisos con el módulo externo de inventario. |
+| [docs/releases/](docs/releases/) | DevOps | Pasos de despliegue y migración de cada entrega (`RELEASE-*.md`). |
 | [CLAUDE.md](CLAUDE.md) | Desarrolladores / agentes IA | Reglas de arquitectura y convenciones del proyecto. |
-| `docs/img/` | — | Capturas del manual. **Generadas** con `npm run docs:screenshots`; no editar a mano. |
+| `docs/manual/img/` | — | Capturas del manual. **Generadas** con `npm run docs:screenshots`; no editar a mano. |
 | `docs/superpowers/` | Referencia histórica | Planes y specs de implementación (fechados). |
 
 Los `.pdf` de ambos documentos se versionan como entregable para el cliente, pero el
@@ -93,6 +94,6 @@ nube pueden diferir de las de los seeds locales.
 ## Despliegue
 
 Todos los despliegues salen de un único código base (`main`) y se diferencian
-**solo con Environment Variables en Vercel**. Ver [DESPLIEGUES.md](DESPLIEGUES.md)
+**solo con Environment Variables en Vercel**. Ver [DESPLIEGUES.md](docs/operacion/DESPLIEGUES.md)
 para la topología, el runbook de promoción y el alta de clientes nuevos, y
-[BACKUP.md](BACKUP.md) para los respaldos.
+[BACKUP.md](docs/operacion/BACKUP.md) para los respaldos.

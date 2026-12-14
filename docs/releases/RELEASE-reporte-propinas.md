@@ -1,7 +1,7 @@
 # Release — Reporte de propinas (PDF/Excel) y bordes del PDF de nómina
 
 Checklist de despliegue para las ramas `feat/reporte-propinas` y `fix/pdf-nomina-bordes`.
-Reglas generales en [DESPLIEGUES.md](../DESPLIEGUES.md).
+Reglas generales en [DESPLIEGUES.md](../operacion/DESPLIEGUES.md).
 
 ## Qué entra
 

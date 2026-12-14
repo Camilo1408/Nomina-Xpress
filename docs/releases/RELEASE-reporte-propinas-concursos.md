@@ -1,7 +1,7 @@
 # Release — Concursos en el reporte de propinas
 
 Checklist de despliegue para la rama `feat/reporte-propinas-concursos`.
-Reglas generales en [DESPLIEGUES.md](../DESPLIEGUES.md).
+Reglas generales en [DESPLIEGUES.md](../operacion/DESPLIEGUES.md).
 
 ## Qué entra
 
