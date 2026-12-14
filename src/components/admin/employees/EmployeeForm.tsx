@@ -9,6 +9,8 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Eye, EyeOff, KeyRound, UserPlus, ShieldCheck, User, Package } from "lucide-react";
 import { isInventoryEnabled } from "@/lib/feature-flags";
+import { todayColombia } from "@/lib/utils";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 
 function digitsOnly(raw: string): string {
   return raw.replace(/\D/g, "").slice(0, 9);
@@ -64,7 +66,12 @@ export function EmployeeForm({ employee, existingUser }: EmployeeFormProps) {
     accessRole: "NONE" as AccessRole,
     username: "",
     password: "",
+    // RN-23: fecha de ingreso (solo al crear). RN-22: desde cuándo rige un nuevo valor de hora.
+    startDate: todayColombia(),
+    rateEffectiveFrom: todayColombia(),
   });
+  // Aviso previo a un cambio de valor de hora que recalcula registros ya cargados.
+  const [rateImpact, setRateImpact] = useState<{ entries: number; periods: string[] } | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
@@ -110,19 +117,44 @@ export function EmployeeForm({ employee, existingUser }: EmployeeFormProps) {
     setForm((prev) => ({ ...prev, [field]: value }));
   }
 
+  const rateChanged =
+    isEdit &&
+    (Number(form.hourlyRateNormal) !== employee!.hourlyRateNormal ||
+      Number(form.hourlyRateSpecial) !== employee!.hourlyRateSpecial);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    // RN-22: si el nuevo valor recalcula horas ya registradas, se avisa antes de guardar.
+    if (rateChanged) {
+      const res = await fetch(
+        `/api/admin/employees/${employee!.id}/rate-impact?from=${encodeURIComponent(form.rateEffectiveFrom)}`
+      );
+      if (res.ok) {
+        const impact = (await res.json()) as { entries: number; periods: string[] };
+        if (impact.entries > 0) {
+          setRateImpact(impact);
+          return;
+        }
+      }
+    }
+    await save();
+  }
+
+  async function save() {
+    setRateImpact(null);
     setLoading(true);
     const url = isEdit ? `/api/admin/employees/${employee!.id}` : "/api/admin/employees";
     const method = isEdit ? "PUT" : "POST";
+    const { startDate, rateEffectiveFrom, ...rest } = form;
     const res = await fetch(url, {
       method,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        ...form,
+        ...rest,
         hourlyRateNormal: Number(form.hourlyRateNormal),
         hourlyRateSpecial: Number(form.hourlyRateSpecial),
         tipPercent: Number(form.tipPercent),
+        ...(isEdit ? (rateChanged ? { rateEffectiveFrom } : {}) : { startDate }),
       }),
     });
     setLoading(false);
@@ -131,8 +163,8 @@ export function EmployeeForm({ employee, existingUser }: EmployeeFormProps) {
       router.push("/admin/employees");
       router.refresh();
     } else {
-      const data = await res.json() as { error?: string };
-      toast.error(data.error ?? "Error al guardar");
+      const data = await res.json() as { error?: unknown };
+      toast.error(typeof data.error === "string" ? data.error : "Error al guardar");
     }
   }
 
@@ -186,6 +218,26 @@ export function EmployeeForm({ employee, existingUser }: EmployeeFormProps) {
 
   return (
     <div className="space-y-6">
+      <ConfirmDialog
+        open={rateImpact !== null}
+        title="Cambio de valor de hora con efecto retroactivo"
+        description={`Desde el ${form.rateEffectiveFrom}, ${rateImpact?.entries ?? 0} registro(s) de horas ya cargados se pagarán con el nuevo valor. Lo anterior a esa fecha no cambia.`}
+        details={
+          rateImpact && rateImpact.periods.length > 0 ? (
+            <div className="text-xs text-[#7A6358] space-y-1 pt-1">
+              <p className="font-medium text-[#2C1F15]">Quincenas que cambian:</p>
+              <ul className="list-disc pl-4">
+                {rateImpact.periods.map((p) => <li key={p}>{p}</li>)}
+              </ul>
+            </div>
+          ) : undefined
+        }
+        confirmLabel="Guardar cambio"
+        cancelLabel="Revisar"
+        variant="warning"
+        onConfirm={save}
+        onCancel={() => setRateImpact(null)}
+      />
       {/* ── Datos del empleado ── */}
       <form onSubmit={handleSubmit} className="space-y-5 max-w-xl">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -224,6 +276,36 @@ export function EmployeeForm({ employee, existingUser }: EmployeeFormProps) {
             />
             <p className="text-xs text-[#7A6358]">Aplica para domingos y festivos colombianos</p>
           </div>
+          {!isEdit && (
+            <div className="space-y-1.5">
+              <Label htmlFor="startDate">Fecha de ingreso *</Label>
+              <Input
+                id="startDate"
+                type="date"
+                value={form.startDate}
+                onChange={(e) => set("startDate", e.target.value)}
+                required
+              />
+              <p className="text-xs text-[#7A6358]">No se aceptan horas anteriores a esta fecha</p>
+            </div>
+          )}
+          {rateChanged && (
+            <div className="sm:col-span-2 space-y-1.5 rounded-md border border-[#C27A1A]/40 bg-[#C27A1A]/5 p-3">
+              <Label htmlFor="rateEffectiveFrom">El nuevo valor de hora rige desde *</Label>
+              <Input
+                id="rateEffectiveFrom"
+                type="date"
+                value={form.rateEffectiveFrom}
+                onChange={(e) => set("rateEffectiveFrom", e.target.value)}
+                required
+                className="max-w-[12rem]"
+              />
+              <p className="text-xs text-[#7A6358]">
+                Puede ser hoy, una fecha futura o una anterior. Las horas antes de esa fecha
+                se siguen pagando con el valor anterior.
+              </p>
+            </div>
+          )}
           <div className="space-y-1.5">
             <Label>% Participación en propinas *</Label>
             <Input

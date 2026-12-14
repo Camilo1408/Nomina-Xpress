@@ -1,4 +1,6 @@
 import { prisma } from "@/lib/db";
+import { recentlyActiveWhere } from "@/lib/employee-history";
+import { todayColombia } from "@/lib/utils";
 import { ScheduleGrid } from "@/components/admin/schedules/ScheduleGrid";
 import { requirePagePermission } from "@/lib/require-permission";
 import { PERMISSIONS } from "@/lib/permission-keys";
@@ -10,8 +12,8 @@ export default async function NewSchedulePage() {
 
   const [employees, schedules] = await Promise.all([
     prisma.employee.findMany({
-      where: { tenantId, active: true },
-      select: { id: true, name: true },
+      where: { tenantId, ...recentlyActiveWhere(todayColombia()) },
+      select: { id: true, name: true, active: true, activePeriods: { select: { startDate: true, endDate: true } } },
       orderBy: { name: "asc" },
     }),
     prisma.schedule.findMany({

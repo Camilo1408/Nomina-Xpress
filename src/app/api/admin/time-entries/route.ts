@@ -9,6 +9,7 @@ import { sessionCan } from "@/lib/get-permissions";
 import { PERMISSIONS } from "@/lib/permission-keys";
 import { validateShiftWindow, sumDailyHours, MAX_DAILY_HOURS } from "@/lib/shift-times";
 import { forbidden, readJsonBody, unauthorized } from "@/lib/api-response";
+import { inactiveDaysError } from "@/lib/employee-activity";
 
 const createSchema = z.object({
   employeeId: z.string(),
@@ -76,6 +77,10 @@ export async function POST(req: Request) {
   if (!employee) {
     return NextResponse.json({ error: "Empleado no encontrado" }, { status: 404 });
   }
+
+  // RN-23: solo días en que el empleado estaba activo.
+  const inactive = await inactiveDaysError(session.user.tenantId, [{ employeeId, date }]);
+  if (inactive) return NextResponse.json({ error: inactive }, { status: 409 });
 
   const existingEntries = await prisma.timeEntry.findMany({
     where: { tenantId: session.user.tenantId, employeeId, date },

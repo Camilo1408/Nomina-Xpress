@@ -13,6 +13,7 @@
 
 import { prisma } from "@/lib/db";
 import type { TimeEntry, PayAdjustment } from "@/generated/prisma";
+import type { RateLike } from "@/lib/employee-history";
 import type { ContestBonusApplied } from "@/lib/report-types";
 
 export type TipDistributionWithDate = {
@@ -57,10 +58,12 @@ export interface EmployeePeriodData {
   adjustments: PayAdjustment[];
   tipDists: TipDistributionWithDate[];
   contestPayments: ContestBonusPaymentForReport[];
+  /** RN-22: historial completo de tarifas (vacío = tarifa guardada en el empleado). */
+  rates: RateLike[];
 }
 
 function emptyBucket(): EmployeePeriodData {
-  return { entries: [], adjustments: [], tipDists: [], contestPayments: [] };
+  return { entries: [], adjustments: [], tipDists: [], contestPayments: [], rates: [] };
 }
 
 /**
@@ -79,7 +82,7 @@ export async function fetchPayrollPeriodData(
 
   if (employeeIds.length === 0) return map;
 
-  const [entries, adjustments, tipDists, contestPayments] = await Promise.all([
+  const [entries, adjustments, tipDists, contestPayments, rates] = await Promise.all([
     prisma.timeEntry.findMany({
       where: { tenantId, employeeId: { in: employeeIds }, date: { gte: from, lte: to } },
     }),
@@ -136,12 +139,18 @@ export async function fetchPayrollPeriodData(
       },
       orderBy: { installment: "asc" },
     }),
+    // Solo hacen falta las tarifas vigentes hasta el final del rango.
+    prisma.employeeRate.findMany({
+      where: { tenantId, employeeId: { in: employeeIds }, effectiveFrom: { lte: to } },
+      select: { employeeId: true, effectiveFrom: true, hourlyRateNormal: true, hourlyRateSpecial: true },
+    }),
   ]);
 
   for (const e of entries) map.get(e.employeeId)?.entries.push(e);
   for (const a of adjustments) map.get(a.employeeId)?.adjustments.push(a);
   for (const t of tipDists) map.get(t.employeeId)?.tipDists.push(t as TipDistributionWithDate);
   for (const p of contestPayments) map.get(p.employeeId)?.contestPayments.push(p);
+  for (const r of rates) map.get(r.employeeId)?.rates.push(r);
 
   return map;
 }

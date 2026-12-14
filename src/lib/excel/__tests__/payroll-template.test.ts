@@ -13,6 +13,11 @@ const EMPLEADO: PayrollWithExtras = {
   specialHours: 32.4,
   hourlyRateNormal: 6471,
   hourlyRateSpecial: 12024,
+  normalPay: 518_521,
+  specialPay: 389_578,
+  rateSegments: [
+    { effectiveFrom: null, hourlyRateNormal: 6471, hourlyRateSpecial: 12024, normalHours: 80.13, specialHours: 32.4, pay: 908_120 },
+  ],
   grossPay: 908_120,
   adjustments: [
     { id: "a1", type: "DISCOUNT", amount: 10_225, description: "ALBONDIGAS", periodStart: "2026-07-01", periodEnd: "2026-07-15" },

@@ -237,3 +237,46 @@ describe("formatHours", () => {
     expect(formatHours(0)).toBe("0h");
   });
 });
+
+describe("calculatePayroll con historial de valor de hora (RN-22)", () => {
+  const emp = makeEmployee({ hourlyRateNormal: 9000, hourlyRateSpecial: 18000 });
+  const dia = (date: string, isSpecial = false) =>
+    makeEntry({
+      id: `e-${date}`,
+      date,
+      isSpecial,
+      checkIn: new Date(`${date}T08:00:00-05:00`),
+      checkOut: new Date(`${date}T12:00:00-05:00`),
+    });
+  const tarifas = [
+    { effectiveFrom: "2000-01-01", hourlyRateNormal: 6000, hourlyRateSpecial: 12000 },
+    { effectiveFrom: "2026-05-08", hourlyRateNormal: 7000, hourlyRateSpecial: 14000 },
+  ];
+
+  it("cada registro se paga con la tarifa vigente en su fecha y se separa en tramos", () => {
+    const r = calculatePayroll(emp, [dia("2026-05-05"), dia("2026-05-07", true), dia("2026-05-08"), dia("2026-05-10", true)], [], tarifas);
+    // 4h×6000 + 4h×12000 + 4h×7000 + 4h×14000
+    expect(r.grossPay).toBe(24_000 + 48_000 + 28_000 + 56_000);
+    expect(r.normalPay).toBe(24_000 + 28_000);
+    expect(r.specialPay).toBe(48_000 + 56_000);
+    expect(r.rateSegments).toEqual([
+      { effectiveFrom: "2000-01-01", hourlyRateNormal: 6000, hourlyRateSpecial: 12000, normalHours: 4, specialHours: 4, pay: 72_000 },
+      { effectiveFrom: "2026-05-08", hourlyRateNormal: 7000, hourlyRateSpecial: 14000, normalHours: 4, specialHours: 4, pay: 84_000 },
+    ]);
+    // La tarifa "de la quincena" que se muestra es la última aplicada.
+    expect(r.hourlyRateNormal).toBe(7000);
+  });
+
+  it("con una sola tarifa en el periodo el resultado es el de siempre", () => {
+    const r = calculatePayroll(emp, [dia("2026-05-05")], [], tarifas);
+    expect(r.rateSegments).toHaveLength(1);
+    expect(r.grossPay).toBe(r.normalHours * r.hourlyRateNormal);
+    expect(r.hourlyRateNormal).toBe(6000);
+  });
+
+  it("sin historial usa la tarifa del empleado (compatibilidad)", () => {
+    const r = calculatePayroll(emp, [dia("2026-05-05")], []);
+    expect(r.grossPay).toBe(36_000);
+    expect(r.rateSegments).toHaveLength(1);
+  });
+});

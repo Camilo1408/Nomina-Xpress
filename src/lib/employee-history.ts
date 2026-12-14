@@ -1,0 +1,161 @@
+// Historial del empleado: periodos activos (RN-23) y valor de hora con vigencia (RN-22).
+//
+// Las fechas son cadenas "YYYY-MM-DD" (como TimeEntry.date): se comparan como texto, sin
+// zonas horarias de por medio.
+//
+// Compatibilidad: un empleado sin filas de historial (datos anteriores a la migración o
+// creados por una semilla) se comporta como antes: activo según `Employee.active` y
+// pagado con `Employee.hourlyRate*`.
+
+import type { Prisma } from "@/generated/prisma";
+import { addDays } from "@/lib/schedule-week";
+
+/** Inicio "desde siempre" de la primera tarifa y del primer periodo de datos migrados. */
+export const HISTORY_START = "2000-01-01";
+
+export interface ActivePeriodLike {
+  startDate: string;
+  endDate: string | null;
+}
+
+export interface RateLike {
+  effectiveFrom: string;
+  hourlyRateNormal: number;
+  hourlyRateSpecial: number;
+}
+
+export interface ResolvedRate {
+  /** null = no hay historial: es la tarifa guardada en el empleado. */
+  effectiveFrom: string | null;
+  hourlyRateNormal: number;
+  hourlyRateSpecial: number;
+}
+
+/** RN-23: ¿estaba activo el día `date`? `endDate` es el último día trabajado (inclusive). */
+export function isActiveOn(periods: ActivePeriodLike[], date: string, fallbackActive: boolean): boolean {
+  if (periods.length === 0) return fallbackActive;
+  return periods.some((p) => p.startDate <= date && (p.endDate === null || date <= p.endDate));
+}
+
+/** RN-23: ¿algún periodo activo se cruza con [from, to]? */
+export function overlapsRange(
+  periods: ActivePeriodLike[],
+  from: string,
+  to: string,
+  fallbackActive: boolean
+): boolean {
+  if (periods.length === 0) return fallbackActive;
+  return periods.some((p) => p.startDate <= to && (p.endDate === null || p.endDate >= from));
+}
+
+/**
+ * RN-23 en la parrilla de horarios: quienes estuvieron activos algún día de `dates`. Quien
+ * sale a mitad de semana figura en esa semana; en las siguientes, ya no.
+ */
+export function employeesActiveOnAnyDay<T extends { active?: boolean; activePeriods?: ActivePeriodLike[] }>(
+  employees: T[],
+  dates: string[]
+): T[] {
+  return employees.filter((e) => dates.some((d) => isActiveOn(e.activePeriods ?? [], d, e.active ?? true)));
+}
+
+/**
+ * Filtro de Prisma equivalente a `overlapsRange`: empleados con un periodo que se cruza
+ * con [from, to], o sin historial y con la bandera `active`.
+ */
+export function activeInRangeWhere(from: string, to: string): Prisma.EmployeeWhereInput {
+  return {
+    OR: [
+      {
+        activePeriods: {
+          some: { startDate: { lte: to }, OR: [{ endDate: null }, { endDate: { gte: from } }] },
+        },
+      },
+      { active: true, activePeriods: { none: {} } },
+    ],
+  };
+}
+
+/**
+ * Empleados para elegir al registrar horas o turnos: activos hoy o en adelante, y quienes
+ * salieron en los últimos `days` días (para cargar horas atrasadas de su última quincena).
+ * El servidor valida igual cada fecha.
+ */
+export function recentlyActiveWhere(today: string, days = 45): Prisma.EmployeeWhereInput {
+  return activeInRangeWhere(addDays(today, -days), "9999-12-31");
+}
+
+/** RN-22: tarifa vigente el día `date`. */
+export function rateForDate(
+  rates: RateLike[],
+  date: string,
+  fallback: { hourlyRateNormal: number; hourlyRateSpecial: number }
+): ResolvedRate {
+  if (rates.length === 0) {
+    return {
+      effectiveFrom: null,
+      hourlyRateNormal: Number(fallback.hourlyRateNormal),
+      hourlyRateSpecial: Number(fallback.hourlyRateSpecial),
+    };
+  }
+  const sorted = [...rates].sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
+  let chosen = sorted[0];
+  for (const r of sorted) {
+    if (r.effectiveFrom <= date) chosen = r;
+    else break;
+  }
+  return {
+    effectiveFrom: chosen.effectiveFrom,
+    hourlyRateNormal: Number(chosen.hourlyRateNormal),
+    hourlyRateSpecial: Number(chosen.hourlyRateSpecial),
+  };
+}
+
+export type PlanResult<T> = ({ ok: true } & T) | { ok: false; error: string };
+
+/**
+ * Desactivar con `lastDay` como último día trabajado. `lastEntryDate` es la fecha del
+ * registro de horas más reciente del empleado (o null).
+ */
+export function planDeactivation(
+  periods: ActivePeriodLike[],
+  lastDay: string,
+  lastEntryDate: string | null
+): PlanResult<{ endDate: string }> {
+  const open = periods.find((p) => p.endDate === null);
+  if (!open) return { ok: false, error: "El empleado ya está desactivado." };
+  if (lastDay < open.startDate) {
+    return {
+      ok: false,
+      error: `El último día trabajado no puede ser anterior a su ingreso (${open.startDate}).`,
+    };
+  }
+  if (lastEntryDate && lastEntryDate > lastDay) {
+    return {
+      ok: false,
+      error: `Tiene horas registradas después del ${lastDay} (la última el ${lastEntryDate}). Corrígelas o elige otra fecha.`,
+    };
+  }
+  return { ok: true, endDate: lastDay };
+}
+
+/** Reactivar desde `startDate`: abre un periodo nuevo, posterior al último cerrado. */
+export function planReactivation(
+  periods: ActivePeriodLike[],
+  startDate: string
+): PlanResult<{ startDate: string }> {
+  if (periods.some((p) => p.endDate === null)) {
+    return { ok: false, error: "El empleado ya está activo." };
+  }
+  const lastEnd = periods.reduce<string | null>(
+    (max, p) => (p.endDate && (!max || p.endDate > max) ? p.endDate : max),
+    null
+  );
+  if (lastEnd && startDate <= lastEnd) {
+    return {
+      ok: false,
+      error: `La fecha de reactivación debe ser posterior a su último día trabajado (${lastEnd}).`,
+    };
+  }
+  return { ok: true, startDate };
+}

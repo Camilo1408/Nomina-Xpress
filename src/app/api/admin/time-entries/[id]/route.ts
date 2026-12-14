@@ -9,6 +9,7 @@ import { sessionCan } from "@/lib/get-permissions";
 import { PERMISSIONS } from "@/lib/permission-keys";
 import { validateShiftWindow, sumDailyHours, MAX_DAILY_HOURS } from "@/lib/shift-times";
 import { forbidden, readJsonBody, unauthorized } from "@/lib/api-response";
+import { inactiveDaysError } from "@/lib/employee-activity";
 
 const updateSchema = z.object({
   employeeId: z.string().min(1).optional(),
@@ -102,6 +103,13 @@ export async function PUT(
 
   const effectiveEmployeeId = employeeId ?? existing.employeeId;
   const effectiveDate = date ?? existing.date;
+  // RN-23: si cambian el empleado o la fecha, el nuevo día debe ser activo.
+  if ((employeeId !== undefined && employeeId !== existing.employeeId) || effectiveDate !== existing.date) {
+    const inactive = await inactiveDaysError(session.user.tenantId, [
+      { employeeId: employeeId ?? existing.employeeId, date: effectiveDate },
+    ]);
+    if (inactive) return NextResponse.json({ error: inactive }, { status: 409 });
+  }
 
   // Validar la ventana de la salida (posterior a la entrada; cruce de medianoche
   // permitido hasta las 2:00 AM del día siguiente), fusionando actual + nuevo.
