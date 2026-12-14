@@ -27,7 +27,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/db";
 import { recordAudit } from "@/lib/audit";
 import { authorizeCredentials, LoginLockedError } from "@/lib/login";
-import type { ThrottleRecord, ThrottleStore } from "@/lib/login-throttle";
+import { THROTTLE, type ThrottleRecord, type ThrottleStore } from "@/lib/login-throttle";
 
 const findUnique = prisma.user.findUnique as ReturnType<typeof vi.fn>;
 const compare = bcrypt.compare as unknown as ReturnType<typeof vi.fn>;
@@ -140,11 +140,27 @@ describe("[CP-45] límite de intentos", () => {
     await expect(login("fantasma", "x")).rejects.toBeInstanceOf(LoginLockedError);
   });
 
-  it("un login correcto borra los fallos previos", async () => {
+  it("un login correcto borra los fallos previos del usuario", async () => {
     for (let i = 0; i < 4; i++) await login("admin", "mala");
     await login("admin", "clave-correcta");
-    expect(store.rows.size).toBe(0);
+    expect([...store.rows.keys()].filter((k) => k.startsWith("u:"))).toEqual([]);
     for (let i = 0; i < 4; i++) expect(await login("admin", "mala")).toBeNull();
+  });
+
+  it(`${THROTTLE.ipLimit} fallos desde una IP contra usuarios distintos la bloquean, también con la clave correcta`, async () => {
+    for (let i = 0; i < THROTTLE.ipLimit - 1; i++) {
+      expect(await login(`fantasma${i}`, "x", "6.6.6.6")).toBeNull();
+    }
+    await expect(login(`fantasma-ultimo`, "x", "6.6.6.6")).rejects.toBeInstanceOf(LoginLockedError);
+    await expect(login("admin", "clave-correcta", "6.6.6.6")).rejects.toBeInstanceOf(LoginLockedError);
+    // Desde otra IP el mismo usuario entra.
+    expect(await login("admin", "clave-correcta", "7.7.7.7")).toMatchObject({ id: "u1" });
+  });
+
+  it("un login correcto no reinicia el contador de la IP", async () => {
+    for (let i = 0; i < THROTTLE.ipLimit - 1; i++) await login(`fantasma${i}`, "x", "6.6.6.6");
+    expect(await login("admin", "clave-correcta", "6.6.6.6")).toMatchObject({ id: "u1" });
+    await expect(login("otro-fantasma", "x", "6.6.6.6")).rejects.toBeInstanceOf(LoginLockedError);
   });
 
   it("[NEG] si el almacén de intentos falla, el login sigue funcionando", async () => {
