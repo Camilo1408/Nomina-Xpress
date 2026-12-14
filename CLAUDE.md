@@ -176,6 +176,15 @@ por su rol). PROPRIETARY y SUPERADMIN abren Usuarios del portal aunque no tengan
 - Reglas de turno en `@/lib/shift-times` (isomorfo cliente+servidor): cruce de medianoche hasta las **02:00**, tope de **15 h/día**, aviso (no bloqueo) a partir de **8 h/día**, máx. **2 turnos/día** sin solaparse. El servidor es la autoridad: revalidar también en el `PUT`.
 - Quincenas: usar los helpers de `utils.ts` (`getBiweeklyPeriodForDate`, `getCurrentBiweeklyPeriod`, `lastDayOfMonth`); no duplicar el cálculo ni usar `toISOString` para fechas.
 - **Cadena del pago (invariante).** `grossPay` = horas × tarifa. `netPay` = `grossPay + totalAdjustments` (los ajustes YA están dentro del neto). `finalPay` = `clampFinalPay(netPay, bonos, descuentos)`. **Las propinas nunca entran en el total a pagar** — se informan aparte. Las cuatro superficies (pantalla, PDF, Excel, portal del empleado) deben pasar `netPay` a `clampFinalPay`, nunca `netPayWithTips`; hay pruebas que fallan si divergen.
+- **Historial del empleado (RN-22, RN-23).** El valor de hora tiene vigencia (`EmployeeRate`):
+  cada registro de horas se paga con la tarifa de mayor `effectiveFrom` <= su fecha, así un
+  cambio con fecha X no toca lo devengado antes de X. Los periodos activos
+  (`EmployeeActivePeriod`, `endDate` = último día trabajado, inclusive) deciden quién sale en
+  un reporte, un horario o un reparto de propinas: quien estuvo activo algún día del rango,
+  aunque hoy esté inactivo. Usar `activeInRangeWhere` / `isActiveOn` / `rateForDate` de
+  `@/lib/employee-history`, **nunca `active: true`** para filtrar por periodo, ni
+  `employee.hourlyRate*` para calcular: son la caché del estado de hoy. Las rutas de horas y
+  horarios rechazan días inactivos con `inactiveDaysError` (`@/lib/employee-activity`).
 - **Ajustes de pago por período.** Un `PayAdjustment` pertenece a un reporte si su `periodStart` cae dentro de `[from, to]` (anclaje en el inicio, no contención). Así un ajuste con el rango desalineado no desaparece y un reporte de varios meses los trae todos sin duplicar. Corregir sus fechas exige `pay_adjustments:edit_period` (PROPRIETARY y SUPERADMIN).
 - **Bonos y descuentos recurrentes en rangos largos.** `biweeklyPeriodsInRange(from, to)` descompone el rango en quincenas y el bono se aplica una vez por quincena. Un rango que no contenga ningún inicio de quincena cae al comportamiento histórico (una sola aplicación).
 - **Concursos e incentivos** (`/admin/contests`): premios financiados con un % adicional
