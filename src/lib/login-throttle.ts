@@ -3,11 +3,16 @@ import { prisma } from "@/lib/db";
 /**
  * Límite de intentos de inicio de sesión (CP-45, hallazgo H3 del Plan de Calidad).
  *
- * Dos contadores por intento fallido:
+ * Tres contadores por intento fallido:
  *   - usuario + IP: 5 fallos en 15 min bloquean a ese usuario desde esa IP;
- *   - solo usuario: 20 fallos en 15 min, desde cualquier IP, lo bloquean en todas.
+ *   - solo usuario: 20 fallos en 15 min, desde cualquier IP, lo bloquean en todas;
+ *   - solo IP: 30 fallos en 15 min, contra cualquier usuario, bloquean esa IP para
+ *     todos (frena a quien prueba pocas claves en muchas cuentas). El límite es alto
+ *     porque el personal de un restaurante suele salir a internet por una misma IP.
  * El bloqueo es progresivo (15, 30 y 60 min como tope), se levanta solo y un
- * inicio de sesión correcto borra los contadores. Tras 24 h sin fallos se olvida.
+ * inicio de sesión correcto borra los contadores del usuario, no el de la IP: si lo
+ * borrara, quien tenga una cuenta propia lo reiniciaría entrando con ella entre
+ * ronda y ronda. Tras 24 h sin fallos se olvida.
  *
  * Los contadores viven en la base (tabla LoginThrottle) porque en Vercel cada
  * request puede caer en una instancia distinta: un contador en memoria no sirve.
@@ -17,6 +22,7 @@ import { prisma } from "@/lib/db";
 export const THROTTLE = {
   userIpLimit: 5,
   userLimit: 20,
+  ipLimit: 30,
   windowMs: 15 * 60_000,
   baseLockMs: 15 * 60_000,
   maxLockMs: 60 * 60_000,
@@ -39,13 +45,19 @@ export interface ThrottleStore {
   purgeStale(before: Date): Promise<void>;
 }
 
-export type ThrottleKeys = { userIp: string; user: string };
+/** `ip` es null cuando no se conoce la IP: no hay a quién bloquear por IP. */
+export type ThrottleKeys = { userIp: string; user: string; ip: string | null };
 
 const MAX_USERNAME_IN_KEY = 100;
 
 export function throttleKeys(username: string, ip: string | null): ThrottleKeys {
   const u = username.trim().toLowerCase().slice(0, MAX_USERNAME_IN_KEY);
-  return { userIp: `u:${u}|ip:${ip?.trim() || "?"}`, user: `u:${u}` };
+  const cleanIp = ip?.trim() || null;
+  return {
+    userIp: `u:${u}|ip:${cleanIp ?? "?"}`,
+    user: `u:${u}`,
+    ip: cleanIp ? `ip:${cleanIp}` : null,
+  };
 }
 
 /** Duración del bloqueo número `lockCount` (1 = primero): 15, 30, 60 min, tope 60. */
@@ -85,14 +97,21 @@ export function applyFailure(rec: ThrottleRecord | null, now: Date, limit: numbe
   return r;
 }
 
-/** Milisegundos de bloqueo que le quedan a esta combinación (el mayor de los dos). */
+const getOrNull = (store: ThrottleStore, key: string | null) =>
+  key ? store.get(key) : Promise.resolve(null);
+
+/** Milisegundos de bloqueo que le quedan a esta combinación (el mayor de los tres). */
 export async function checkLock(store: ThrottleStore, keys: ThrottleKeys, now: Date): Promise<number> {
-  const [userIp, user] = await Promise.all([store.get(keys.userIp), store.get(keys.user)]);
-  return Math.max(lockRemainingMs(userIp, now), lockRemainingMs(user, now));
+  const [userIp, user, ip] = await Promise.all([
+    store.get(keys.userIp),
+    store.get(keys.user),
+    getOrNull(store, keys.ip),
+  ]);
+  return Math.max(lockRemainingMs(userIp, now), lockRemainingMs(user, now), lockRemainingMs(ip, now));
 }
 
 /**
- * Cuenta un fallo en los dos contadores. `lockedMs` > 0 si este fallo abrió un
+ * Cuenta un fallo en los tres contadores (dos si no se conoce la IP). `lockedMs` > 0 si este fallo abrió un
  * bloqueo. Las escrituras no son atómicas: dos intentos simultáneos pueden contar
  * como uno, lo que a lo sumo deja pasar un par de intentos más. Es aceptable.
  */
@@ -102,20 +121,31 @@ export async function registerFailure(
   now: Date,
 ): Promise<{ lockedMs: number }> {
   await store.purgeStale(new Date(now.getTime() - THROTTLE.staleMs));
-  const [prevUserIp, prevUser] = await Promise.all([store.get(keys.userIp), store.get(keys.user)]);
+  const [prevUserIp, prevUser, prevIp] = await Promise.all([
+    store.get(keys.userIp),
+    store.get(keys.user),
+    getOrNull(store, keys.ip),
+  ]);
   const userIp = applyFailure(prevUserIp, now, THROTTLE.userIpLimit);
   const user = applyFailure(prevUser, now, THROTTLE.userLimit);
-  await Promise.all([store.set(keys.userIp, userIp), store.set(keys.user, user)]);
+  const ip = keys.ip ? applyFailure(prevIp, now, THROTTLE.ipLimit) : null;
+  await Promise.all([
+    store.set(keys.userIp, userIp),
+    store.set(keys.user, user),
+    keys.ip && ip ? store.set(keys.ip, ip) : Promise.resolve(),
+  ]);
   // applyFailure solo escribe un `lockedUntil` nuevo cuando abre un bloqueo.
   const opened = (prev: ThrottleRecord | null, next: ThrottleRecord) =>
     next.lockedUntil !== null && next.lockedUntil.getTime() !== prev?.lockedUntil?.getTime();
   const lockedMs = Math.max(
     opened(prevUserIp, userIp) ? lockRemainingMs(userIp, now) : 0,
     opened(prevUser, user) ? lockRemainingMs(user, now) : 0,
+    ip && opened(prevIp, ip) ? lockRemainingMs(ip, now) : 0,
   );
   return { lockedMs };
 }
 
+/** Tras un inicio de sesión correcto. El contador de la IP se conserva a propósito. */
 export async function clearThrottle(store: ThrottleStore, keys: ThrottleKeys): Promise<void> {
   await store.remove([keys.userIp, keys.user]);
 }
@@ -178,13 +208,18 @@ export async function clearLoginLock(username: string): Promise<void> {
   }
 }
 
-/** Usuarios (en minúsculas) con un bloqueo vigente, por usuario o desde alguna IP. */
+/**
+ * Usuarios (en minúsculas) con un bloqueo vigente, por usuario o desde alguna IP.
+ * Los bloqueos solo por IP (`ip:…`) no son de ningún usuario y no aparecen aquí.
+ */
 export async function lockedUsernames(now: Date = new Date()): Promise<Set<string>> {
   const rows = await prisma.loginThrottle.findMany({
     where: { lockedUntil: { gt: now } },
     select: { key: true },
   });
-  return new Set(rows.map((r) => r.key.slice(2).split("|ip:")[0]));
+  return new Set(
+    rows.filter((r) => r.key.startsWith("u:")).map((r) => r.key.slice(2).split("|ip:")[0]),
+  );
 }
 
 /** ¿Este usuario aparece en el conjunto que devuelve `lockedUsernames`? */

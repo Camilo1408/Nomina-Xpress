@@ -124,7 +124,9 @@ del callback `jwt()`**: no dupliques esa lógica. Cambiar la sal rompe a Invento
 relleno si el usuario no existe o está desactivado, para que el tiempo no revele qué
 usuarios existen. El **límite de intentos** está en `src/lib/login-throttle.ts`, sobre la
 tabla `LoginThrottle` (sin `tenantId`: el intento ocurre antes de conocer el tenant):
-5 fallos por usuario+IP o 20 por usuario en 15 min bloquean 15, 30 y luego 60 min. Si esa
+5 fallos por usuario+IP, 20 por usuario o 30 por IP (contra cualquier usuario) en 15 min
+bloquean 15, 30 y luego 60 min. Un login correcto borra los contadores del usuario, **no el
+de la IP**; el bloqueo por IP no se desbloquea desde Usuarios (vence solo). Si esa
 tabla falla, el login sigue sin límite (falla abierta, queda en el log). PROPRIETARY y
 SUPERADMIN desbloquean y restablecen contraseñas desde Usuarios del portal
 (`POST /api/admin/users/[id]/unlock`). **Toda ruta que cambie una contraseña debe llamar
