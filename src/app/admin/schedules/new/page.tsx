@@ -13,7 +13,7 @@ export default async function NewSchedulePage() {
   const [employees, schedules] = await Promise.all([
     prisma.employee.findMany({
       where: { tenantId, ...recentlyActiveWhere(todayColombia()) },
-      select: { id: true, name: true },
+      select: { id: true, name: true, active: true, activePeriods: { select: { startDate: true, endDate: true } } },
       orderBy: { name: "asc" },
     }),
     prisma.schedule.findMany({

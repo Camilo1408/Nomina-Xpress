@@ -49,6 +49,17 @@ export function overlapsRange(
 }
 
 /**
+ * RN-23 en la parrilla de horarios: quienes estuvieron activos algún día de `dates`. Quien
+ * sale a mitad de semana figura en esa semana; en las siguientes, ya no.
+ */
+export function employeesActiveOnAnyDay<T extends { active?: boolean; activePeriods?: ActivePeriodLike[] }>(
+  employees: T[],
+  dates: string[]
+): T[] {
+  return employees.filter((e) => dates.some((d) => isActiveOn(e.activePeriods ?? [], d, e.active ?? true)));
+}
+
+/**
  * Filtro de Prisma equivalente a `overlapsRange`: empleados con un periodo que se cruza
  * con [from, to], o sin historial y con la bandera `active`.
  */

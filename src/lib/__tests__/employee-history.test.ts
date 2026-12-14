@@ -7,6 +7,7 @@ import {
   rateForDate,
   planDeactivation,
   planReactivation,
+  employeesActiveOnAnyDay,
 } from "@/lib/employee-history";
 
 const P = (startDate: string, endDate: string | null = null) => ({ startDate, endDate });
@@ -99,5 +100,18 @@ describe("planReactivation", () => {
 
   it("rechaza reactivar a quien sigue activo", () => {
     expect(planReactivation([P("2026-01-01")], "2026-03-11").ok).toBe(false);
+  });
+});
+
+describe("employeesActiveOnAnyDay (parrilla de horarios)", () => {
+  const semana = (inicio: number) =>
+    Array.from({ length: 7 }, (_, i) => `2026-11-${String(inicio + i).padStart(2, "0")}`);
+  const sale = { id: "sale", active: false, activePeriods: [P("2026-01-01", "2026-11-04")] };
+  const sigue = { id: "sigue", active: true, activePeriods: [P("2026-01-01")] };
+  const legado = { id: "legado", active: true };
+
+  it("quien sale a mitad de semana figura en esa semana y desaparece en la siguiente", () => {
+    expect(employeesActiveOnAnyDay([sale, sigue, legado], semana(2)).map((e) => e.id)).toEqual(["sale", "sigue", "legado"]);
+    expect(employeesActiveOnAnyDay([sale, sigue, legado], semana(9)).map((e) => e.id)).toEqual(["sigue", "legado"]);
   });
 });

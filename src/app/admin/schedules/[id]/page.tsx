@@ -26,7 +26,7 @@ export default async function EditSchedulePage({
         // RN-23: los activos y quienes ya figuran en este horario aunque hoy estén inactivos.
         OR: [recentlyActiveWhere(todayColombia()), { scheduleShifts: { some: { scheduleId: id } } }],
       },
-      select: { id: true, name: true },
+      select: { id: true, name: true, active: true, activePeriods: { select: { startDate: true, endDate: true } } },
       orderBy: { name: "asc" },
     }),
     prisma.schedule.findMany({
