@@ -6,9 +6,10 @@ import { prisma } from "@/lib/db";
  * Tres contadores por intento fallido:
  *   - usuario + IP: 5 fallos en 15 min bloquean a ese usuario desde esa IP;
  *   - solo usuario: 20 fallos en 15 min, desde cualquier IP, lo bloquean en todas;
- *   - solo IP: 30 fallos en 15 min, contra cualquier usuario, bloquean esa IP para
- *     todos (frena a quien prueba pocas claves en muchas cuentas). El límite es alto
- *     porque el personal de un restaurante suele salir a internet por una misma IP.
+ *   - solo IP: 15 fallos en 15 min, contra cualquier usuario, bloquean esa IP para
+ *     todos (frena a quien prueba pocas claves en muchas cuentas). Es más alto que el
+ *     de usuario+IP porque el personal de un restaurante suele salir a internet por
+ *     una misma IP.
  * El bloqueo es progresivo (15, 30 y 60 min como tope), se levanta solo y un
  * inicio de sesión correcto borra los contadores del usuario, no el de la IP: si lo
  * borrara, quien tenga una cuenta propia lo reiniciaría entrando con ella entre
@@ -22,7 +23,7 @@ import { prisma } from "@/lib/db";
 export const THROTTLE = {
   userIpLimit: 5,
   userLimit: 20,
-  ipLimit: 30,
+  ipLimit: 15,
   windowMs: 15 * 60_000,
   baseLockMs: 15 * 60_000,
   maxLockMs: 60 * 60_000,
