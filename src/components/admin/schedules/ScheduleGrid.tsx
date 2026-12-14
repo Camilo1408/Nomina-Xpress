@@ -17,10 +17,19 @@ import {
   moveShiftsToWeek,
   type WeekRange,
 } from "@/lib/schedule-week";
+import { employeesActiveOnAnyDay, isActiveOn, type ActivePeriodLike } from "@/lib/employee-history";
 
 interface Employee {
   id: string;
   name: string;
+  /** RN-23: estado de hoy y periodos activos. Sin periodos, cuenta `active`. */
+  active?: boolean;
+  activePeriods?: ActivePeriodLike[];
+}
+
+/** RN-23: ¿estaba activo el empleado ese día? */
+function activeOnDay(emp: Employee, date: string): boolean {
+  return isActiveOn(emp.activePeriods ?? [], date, emp.active ?? true);
 }
 
 interface ShiftData {
@@ -151,6 +160,10 @@ export function ScheduleGrid({
   const [loading, setLoading] = useState(false);
 
   const weekDates = getWeekDates(weekStart);
+  // RN-23: en la parrilla solo figura quien estuvo activo algún día de esta semana. Quien
+  // sale a mitad de semana aparece hasta su último día; en las semanas siguientes, ya no.
+  const weekEmployees = employeesActiveOnAnyDay(employees, weekDates);
+  const activeById = new Map(employees.map((e) => [e.id, e]));
   const overlaps = findOverlaps(weekStart, existingRanges, existingSchedule?.id);
 
   /**
@@ -245,6 +258,12 @@ export function ScheduleGrid({
     const shiftArray: ShiftInput[] = Object.entries(shifts)
       // Un descanso se guarda aunque no tenga horas; un turno solo si las tiene.
       .filter(([, v]) => v.restDay || (v.startTime && v.endTime))
+      // Nunca se envían celdas de días en que el empleado no estaba activo.
+      .filter(([key]) => {
+        const [empId, date] = key.split("__");
+        const emp = activeById.get(empId);
+        return !emp || activeOnDay(emp, date);
+      })
       .map(([key, v]) => {
         const [empId, date] = key.split("__");
         if (v.restDay) {
@@ -371,7 +390,7 @@ export function ScheduleGrid({
             </tr>
           </thead>
           <tbody>
-            {employees.map((emp) => (
+            {weekEmployees.map((emp) => (
               <tr key={emp.id}>
                 <td className="sticky left-0 z-10 px-3 py-2 border border-[#E0D5CA] font-medium text-[#2C1F15] bg-white w-28 min-w-28 max-w-28 sm:w-44 sm:min-w-44 sm:max-w-44">
                   {/* Máx. dos líneas: un nombre largo no debe tapar los días. */}
@@ -383,6 +402,18 @@ export function ScheduleGrid({
                   const key = buildKey(emp.id, date);
                   const shift = shifts[key];
                   const showSplit = splitKeys.has(key);
+
+                  if (!activeOnDay(emp, date)) {
+                    return (
+                      <td
+                        key={date}
+                        className="border border-[#E0D5CA] p-1.5 bg-[#F2EDE6] align-middle text-center text-[11px] text-[#7A6358]"
+                        title="No estaba activo este día"
+                      >
+                        Inactivo
+                      </td>
+                    );
+                  }
 
                   return (
                     <td

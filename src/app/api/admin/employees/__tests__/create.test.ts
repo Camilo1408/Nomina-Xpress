@@ -23,7 +23,12 @@ vi.mock("@/lib/delegation", async (importOriginal) => {
   };
 });
 
-const tx = vi.hoisted(() => ({ employee: { create: vi.fn() }, user: { create: vi.fn() } }));
+const tx = vi.hoisted(() => ({
+  employee: { create: vi.fn() },
+  user: { create: vi.fn() },
+  employeeActivePeriod: { create: vi.fn() },
+  employeeRate: { create: vi.fn() },
+}));
 vi.mock("@/lib/db", () => ({
   prisma: {
     user: { findUnique: vi.fn() },
@@ -56,6 +61,8 @@ beforeEach(() => {
   allowed = true;
   findUnique.mockResolvedValue(null);
   tx.employee.create.mockResolvedValue({ id: "e1", name: "Ana Pérez" });
+  tx.employeeActivePeriod.create.mockResolvedValue({});
+  tx.employeeRate.create.mockResolvedValue({});
   tx.user.create.mockResolvedValue({ id: "u1" });
 });
 

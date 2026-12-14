@@ -29,6 +29,8 @@ beforeEach(() => {
     { key: "u:maria_x|ip:1.1.1.1", lockedUntil: LATER },
     { key: "u:mariaxip", lockedUntil: null },
     { key: "u:pedro|ip:3.3.3.3", lockedUntil: new Date("2026-11-06T11:00:00Z") },
+    // Bloqueo solo por IP: no pertenece a ningún usuario.
+    { key: "ip:1.1.1.1", lockedUntil: LATER },
   ];
   findMany.mockImplementation(async ({ where }: { where: Record<string, unknown> }) => {
     if ("lockedUntil" in where) {
@@ -54,6 +56,7 @@ describe("[CP-45] unlockLogin", () => {
       "u:maria_x|ip:1.1.1.1",
       "u:mariaxip",
       "u:pedro|ip:3.3.3.3",
+      "ip:1.1.1.1",
     ]);
   });
 
@@ -64,7 +67,7 @@ describe("[CP-45] unlockLogin", () => {
 });
 
 describe("[CP-45] lockedUsernames", () => {
-  it("devuelve los usuarios con un bloqueo vigente (por usuario o por IP)", async () => {
+  it("devuelve los usuarios con un bloqueo vigente (por usuario o por usuario+IP); ignora los bloqueos solo por IP", async () => {
     const set = await lockedUsernames(NOW);
     expect([...set].sort()).toEqual(["maria", "maria_x"]);
   });

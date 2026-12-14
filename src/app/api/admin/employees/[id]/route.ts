@@ -7,6 +7,16 @@ import { logAudit } from "@/lib/audit";
 import { sessionCan } from "@/lib/get-permissions";
 import { PERMISSIONS } from "@/lib/permission-keys";
 import { forbidden, readJsonBody, unauthorized } from "@/lib/api-response";
+import { todayColombia } from "@/lib/utils";
+import {
+  HISTORY_START,
+  isActiveOn,
+  planDeactivation,
+  planReactivation,
+  rateForDate,
+} from "@/lib/employee-history";
+
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida (AAAA-MM-DD)");
 
 const updateSchema = z.object({
   name: z.string().min(2).optional(),
@@ -17,6 +27,12 @@ const updateSchema = z.object({
   tipPercent: z.number().min(0).max(100).optional(),
   payType: z.enum(["PAYROLL", "SHIFT"]).optional(),
   active: z.boolean().optional(),
+  /** RN-23: último día trabajado al desactivar (por defecto hoy). */
+  deactivationDate: isoDate.optional(),
+  /** RN-23: primer día del nuevo periodo al reactivar (por defecto hoy). */
+  reactivationDate: isoDate.optional(),
+  /** RN-22: desde cuándo rige el nuevo valor de hora (por defecto hoy). */
+  rateEffectiveFrom: isoDate.optional(),
 });
 
 export async function PUT(
@@ -45,28 +61,173 @@ export async function PUT(
     where: { id, tenantId: session.user.tenantId },
   });
 
-  const employee = await prisma.employee.updateMany({
-    where: { id, tenantId: session.user.tenantId },
-    data: parsed.data,
-  });
-
-  if (employee.count === 0) {
+  if (!before) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
+  const tenantId = session.user.tenantId;
+  const today = todayColombia();
+  const {
+    deactivationDate,
+    reactivationDate,
+    rateEffectiveFrom,
+    hourlyRateNormal,
+    hourlyRateSpecial,
+    active,
+    ...fields
+  } = parsed.data;
+
+  const periods = await prisma.employeeActivePeriod.findMany({
+    where: { tenantId, employeeId: id },
+    orderBy: { startDate: "asc" },
+  });
+  // Empleado sin historial (anterior a la migración): su estado actual equivale a un
+  // periodo abierto "desde siempre" si está activo.
+  const effectivePeriods: Array<{ id: string | null; startDate: string; endDate: string | null }> =
+    periods.length === 0 && before.active ? [{ id: null, startDate: HISTORY_START, endDate: null }] : periods;
+
+  // RN-23: plan de cambio de estado, validado antes de escribir nada. El periodo
+  // "vigente" es el abierto o, si la baja está programada (último día >= hoy), ese.
+  const current =
+    effectivePeriods.find((p) => p.endDate === null) ??
+    effectivePeriods.find((p) => p.endDate !== null && p.endDate >= today) ??
+    null;
+  type StatusChange =
+    | { kind: "deactivate"; periodId: string | null; endDate: string }
+    | { kind: "cancelDeactivation"; periodId: string }
+    | { kind: "reactivate"; startDate: string };
+  let statusChange: StatusChange | null = null;
+  if (active === false && current) {
+    const lastEntry = await prisma.timeEntry.findFirst({
+      where: { tenantId, employeeId: id },
+      orderBy: { date: "desc" },
+      select: { date: true },
+    });
+    const plan = planDeactivation([{ ...current, endDate: null }], deactivationDate ?? today, lastEntry?.date ?? null);
+    if (!plan.ok) return NextResponse.json({ error: plan.error }, { status: 409 });
+    statusChange = { kind: "deactivate", periodId: current.id, endDate: plan.endDate };
+  } else if (active === true && current?.endDate && current.id) {
+    // Tenía la baja programada: se anula.
+    statusChange = { kind: "cancelDeactivation", periodId: current.id };
+  } else if (active === true && !current) {
+    const plan = planReactivation(effectivePeriods, reactivationDate ?? today);
+    if (!plan.ok) return NextResponse.json({ error: plan.error }, { status: 409 });
+    statusChange = { kind: "reactivate", startDate: plan.startDate };
+  }
+
+  // RN-22: cambio de valor de hora con vigencia.
+  const rateChanged =
+    (hourlyRateNormal !== undefined && hourlyRateNormal !== before.hourlyRateNormal) ||
+    (hourlyRateSpecial !== undefined && hourlyRateSpecial !== before.hourlyRateSpecial) ||
+    (rateEffectiveFrom !== undefined && (hourlyRateNormal !== undefined || hourlyRateSpecial !== undefined));
+  const effectiveFrom = rateEffectiveFrom ?? today;
+
+  let removedShifts = 0;
+  const updated = await prisma.$transaction(async (tx) => {
+    if (statusChange?.kind === "deactivate") {
+      // Los turnos programados después del último día ya no se trabajarán: se quitan del
+      // horario (son un plan, no dinero) para que no avise ni ocupe la parrilla.
+      const removed = await tx.scheduleShift.deleteMany({
+        where: { employeeId: id, date: { gt: statusChange.endDate }, schedule: { tenantId } },
+      });
+      removedShifts = removed.count;
+      if (statusChange.periodId) {
+        await tx.employeeActivePeriod.update({
+          where: { id: statusChange.periodId },
+          data: { endDate: statusChange.endDate },
+        });
+      } else {
+        await tx.employeeActivePeriod.create({
+          data: { tenantId, employeeId: id, startDate: HISTORY_START, endDate: statusChange.endDate },
+        });
+      }
+    } else if (statusChange?.kind === "cancelDeactivation") {
+      await tx.employeeActivePeriod.update({ where: { id: statusChange.periodId }, data: { endDate: null } });
+    } else if (statusChange?.kind === "reactivate") {
+      await tx.employeeActivePeriod.create({
+        data: { tenantId, employeeId: id, startDate: statusChange.startDate, endDate: null },
+      });
+    }
+
+    let rateCache: { hourlyRateNormal: number; hourlyRateSpecial: number } = {
+      hourlyRateNormal: before.hourlyRateNormal,
+      hourlyRateSpecial: before.hourlyRateSpecial,
+    };
+    if (rateChanged) {
+      const existing = await tx.employeeRate.findMany({ where: { tenantId, employeeId: id } });
+      if (existing.length === 0) {
+        // Primera vez: lo ya devengado queda con la tarifa que tenía.
+        await tx.employeeRate.create({
+          data: {
+            tenantId,
+            employeeId: id,
+            effectiveFrom: HISTORY_START,
+            hourlyRateNormal: before.hourlyRateNormal,
+            hourlyRateSpecial: before.hourlyRateSpecial,
+            createdBy: session.user.id,
+          },
+        });
+        existing.push({
+          id: "",
+          tenantId,
+          employeeId: id,
+          effectiveFrom: HISTORY_START,
+          hourlyRateNormal: before.hourlyRateNormal,
+          hourlyRateSpecial: before.hourlyRateSpecial,
+          createdBy: null,
+          createdAt: new Date(),
+        });
+      }
+      // Lo que no se envía conserva el valor que regía en esa fecha.
+      const base = rateForDate(existing, effectiveFrom, before);
+      const data = {
+        hourlyRateNormal: hourlyRateNormal ?? base.hourlyRateNormal,
+        hourlyRateSpecial: hourlyRateSpecial ?? base.hourlyRateSpecial,
+      };
+      await tx.employeeRate.upsert({
+        where: { employeeId_effectiveFrom: { employeeId: id, effectiveFrom } },
+        create: { tenantId, employeeId: id, effectiveFrom, ...data, createdBy: session.user.id },
+        update: { ...data, createdBy: session.user.id },
+      });
+      const all = await tx.employeeRate.findMany({ where: { tenantId, employeeId: id } });
+      rateCache = rateForDate(all, today, before);
+    }
+
+    const allPeriods = await tx.employeeActivePeriod.findMany({ where: { tenantId, employeeId: id } });
+    // `active` y `hourlyRate*` son la caché del estado de hoy.
+    const activeToday = statusChange ? isActiveOn(allPeriods, today, before.active) : before.active;
+
+    return tx.employee.update({
+      where: { id },
+      data: {
+        ...fields,
+        active: activeToday,
+        hourlyRateNormal: rateCache.hourlyRateNormal,
+        hourlyRateSpecial: rateCache.hourlyRateSpecial,
+      },
+    });
+  });
+
   // Cambio de estado activo/inactivo se audita como acción específica
-  const isToggle =
-    parsed.data.active !== undefined && parsed.data.active !== before?.active;
+  const isToggle = statusChange !== null;
+  const toggleText =
+    statusChange?.kind === "deactivate"
+      ? `Desactivó al empleado "${before.name}" (último día trabajado: ${statusChange.endDate})`
+      : statusChange?.kind === "reactivate"
+        ? `Activó al empleado "${before.name}" desde el ${statusChange.startDate}`
+        : statusChange?.kind === "cancelDeactivation"
+          ? `Anuló la desactivación programada del empleado "${before.name}"`
+          : "";
+  const rateText = rateChanged ? ` (nuevo valor de hora desde el ${effectiveFrom})` : "";
+  const shiftsText = removedShifts > 0 ? `; se quitaron ${removedShifts} turno(s) programados después` : "";
   await logAudit(req, session, {
-    action: isToggle ? (parsed.data.active ? "ACTIVATE" : "DEACTIVATE") : "UPDATE",
+    action: isToggle ? (statusChange?.kind === "deactivate" ? "DEACTIVATE" : "ACTIVATE") : "UPDATE",
     module: "EMPLOYEES",
     entityId: id,
     entityLabel: before?.name ?? null,
-    description: isToggle
-      ? `${parsed.data.active ? "Activó" : "Desactivó"} al empleado "${before?.name ?? id}"`
-      : `Editó al empleado "${before?.name ?? id}"`,
-    before: before ?? undefined,
-    after: { ...before, ...parsed.data },
+    description: isToggle ? toggleText + shiftsText + rateText : `Editó al empleado "${before.name}"${rateText}`,
+    before,
+    after: { ...updated, ...(rateChanged ? { rateEffectiveFrom: effectiveFrom } : {}) },
   });
 
   // Si cambió tipPercent, recalcular todas las distribuciones existentes del empleado
@@ -79,7 +240,7 @@ export async function PUT(
     await Promise.all(dates.map((date) => recalculateTipForDate(session.user.tenantId, date)));
   }
 
-  return NextResponse.json({ success: true });
+  return NextResponse.json({ success: true, removedShifts });
 }
 
 export async function DELETE(

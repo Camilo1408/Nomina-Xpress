@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import Link from "next/link";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, todayColombia } from "@/lib/utils";
+import { isActiveOn, rateForDate } from "@/lib/employee-history";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Plus, Package } from "lucide-react";
@@ -26,10 +27,40 @@ export default async function EmployeesPage() {
   const canDiscountEdit = permissions.has(PERMISSIONS.DISCOUNTS_EDIT);
   const canDiscountDelete = permissions.has(PERMISSIONS.DISCOUNTS_DELETE);
 
-  const employees = await prisma.employee.findMany({
+  const today = todayColombia();
+  const rows = await prisma.employee.findMany({
     where: { tenantId },
-    include: { user: { select: { username: true, inventoryAccess: true } } },
+    include: {
+      user: { select: { username: true, inventoryAccess: true } },
+      activePeriods: { select: { startDate: true, endDate: true } },
+      rates: { select: { effectiveFrom: true, hourlyRateNormal: true, hourlyRateSpecial: true } },
+    },
     orderBy: { name: "asc" },
+  });
+  // RN-22 / RN-23: estado y valor de hora de HOY, calculados desde el historial (una baja o
+  // un cambio de valor con fecha futura entran en vigor solos, sin tocar la caché).
+  const employees = rows.map((e) => {
+    const active = isActiveOn(e.activePeriods, today, e.active);
+    const rate = rateForDate(e.rates, today, e);
+    const lastEnd = e.activePeriods.reduce<string | null>(
+      (max, p) => (p.endDate && (!max || p.endDate > max) ? p.endDate : max),
+      null
+    );
+    const open = e.activePeriods.some((p) => p.endDate === null);
+    const nextRate = e.rates
+      .filter((r) => r.effectiveFrom > today)
+      .sort((x, y) => x.effectiveFrom.localeCompare(y.effectiveFrom))[0];
+    return {
+      ...e,
+      active,
+      hourlyRateNormal: rate.hourlyRateNormal,
+      hourlyRateSpecial: rate.hourlyRateSpecial,
+      /** Baja programada (activo hoy, último día futuro) o fecha de la baja. */
+      statusNote: active
+        ? !open && lastEnd ? `hasta el ${lastEnd}` : null
+        : lastEnd ? `último día: ${lastEnd}` : null,
+      rateNote: nextRate ? `${formatCurrency(nextRate.hourlyRateNormal)} desde el ${nextRate.effectiveFrom}` : null,
+    };
   });
 
   const bonusEmployees = employees.map((e) => ({
@@ -117,7 +148,10 @@ export default async function EmployeesPage() {
                     {emp.payType === "SHIFT" ? "Turnos" : "Nómina"}
                   </Badge>
                 </td>
-                <td className="px-4 py-3 text-[#2C1F15] font-mono">{formatCurrency(emp.hourlyRateNormal)}</td>
+                <td className="px-4 py-3 text-[#2C1F15] font-mono">
+                  {formatCurrency(emp.hourlyRateNormal)}
+                  {emp.rateNote && <span className="block text-xs text-[#7A6358] font-sans">{emp.rateNote}</span>}
+                </td>
                 <td className="px-4 py-3 text-[#2C1F15] font-mono">{formatCurrency(emp.hourlyRateSpecial)}</td>
                 <td className="px-4 py-3">
                   <Badge
@@ -128,6 +162,7 @@ export default async function EmployeesPage() {
                   >
                     {emp.active ? "Activo" : "Inactivo"}
                   </Badge>
+                  {emp.statusNote && <span className="block text-xs text-[#7A6358] mt-1">{emp.statusNote}</span>}
                 </td>
                 <td className="px-4 py-3 text-right">
                   <EmployeeActions

@@ -1,9 +1,10 @@
 import { prisma } from "@/lib/db";
+import { recentlyActiveWhere } from "@/lib/employee-history";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Plus, ChevronLeft, ChevronRight } from "lucide-react";
-import { formatDate, formatTime, formatHours } from "@/lib/utils";
+import { formatDate, formatTime, formatHours, todayColombia } from "@/lib/utils";
 import { TimeEntryActions } from "@/components/admin/time-entries/TimeEntryActions";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { requirePagePermission } from "@/lib/require-permission";
@@ -71,7 +72,7 @@ export default async function TimeEntriesPage({
       take: pageSize,
     }),
     prisma.employee.findMany({
-      where: { tenantId, active: true },
+      where: { tenantId, ...recentlyActiveWhere(todayColombia()) },
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),

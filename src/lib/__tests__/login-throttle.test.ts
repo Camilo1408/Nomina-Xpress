@@ -39,16 +39,19 @@ function failTimes(n: number, limit: number, start: ThrottleRecord | null = null
 }
 
 describe("throttleKeys", () => {
-  it("[CP-45] genera una clave por usuario+IP y otra solo por usuario, sin distinguir mayúsculas", () => {
-    expect(throttleKeys("  Admin ", "1.2.3.4")).toEqual({
+  it("[CP-45] genera una clave por usuario+IP, otra solo por usuario y otra solo por IP, sin distinguir mayúsculas", () => {
+    expect(throttleKeys("  Admin ", " 1.2.3.4 ")).toEqual({
       userIp: "u:admin|ip:1.2.3.4",
       user: "u:admin",
+      ip: "ip:1.2.3.4",
     });
   });
 
-  it("[CP-45] sin IP usa un marcador fijo y recorta usuarios muy largos", () => {
+  it("[CP-45] sin IP usa un marcador fijo, no cuenta por IP y recorta usuarios muy largos", () => {
     const keys = throttleKeys("x".repeat(500), null);
     expect(keys.userIp.endsWith("|ip:?")).toBe(true);
+    // Sin IP no hay a quién bloquear: un contador común juntaría a todos esos intentos.
+    expect(keys.ip).toBeNull();
     expect(keys.user.length).toBeLessThanOrEqual(2 + 100);
   });
 });
@@ -118,12 +121,41 @@ describe("checkLock / registerFailure / clearThrottle", () => {
     expect(await checkLock(store, throttleKeys("admin", "9.9.9.9"), T0)).toBe(15 * MIN);
   });
 
-  it("[CP-45] un inicio de sesión correcto borra los contadores", async () => {
+  it(`[CP-45] ${THROTTLE.ipLimit} fallos desde una IP contra usuarios distintos bloquean esa IP para todos`, async () => {
+    const store = memoryStore();
+    let last = 0;
+    for (let i = 0; i < THROTTLE.ipLimit; i++) {
+      // Un usuario distinto en cada intento: ningún contador de usuario llega a su límite.
+      last = (await registerFailure(store, throttleKeys(`victima${i}`, "6.6.6.6"), T0)).lockedMs;
+    }
+    expect(last).toBe(15 * MIN);
+    expect(await checkLock(store, throttleKeys("otro", "6.6.6.6"), T0)).toBe(15 * MIN);
+    // Otra IP sigue libre.
+    expect(await checkLock(store, throttleKeys("otro", "7.7.7.7"), T0)).toBe(0);
+  });
+
+  it(`[CP-45] [LIM] ${THROTTLE.ipLimit - 1} fallos desde una IP no la bloquean`, async () => {
+    const store = memoryStore();
+    for (let i = 0; i < THROTTLE.ipLimit - 1; i++) {
+      expect((await registerFailure(store, throttleKeys(`v${i}`, "6.6.6.6"), T0)).lockedMs).toBe(0);
+    }
+    expect(await checkLock(store, throttleKeys("otro", "6.6.6.6"), T0)).toBe(0);
+  });
+
+  it("[CP-45] sin IP no se crea contador por IP", async () => {
+    const store = memoryStore();
+    await registerFailure(store, throttleKeys("admin", null), T0);
+    expect([...store.rows.keys()].some((k) => k.startsWith("ip:"))).toBe(false);
+  });
+
+  it("[CP-45] un inicio de sesión correcto borra los contadores del usuario, no el de la IP", async () => {
     const store = memoryStore();
     const keys = throttleKeys("admin", "1.1.1.1");
     for (let i = 0; i < 3; i++) await registerFailure(store, keys, T0);
     await clearThrottle(store, keys);
-    expect(store.rows.size).toBe(0);
+    // Si lo borrara, quien tenga una cuenta propia reiniciaría el contador de la IP
+    // entrando con ella entre ronda y ronda de intentos contra otras cuentas.
+    expect([...store.rows.keys()]).toEqual(["ip:1.1.1.1"]);
   });
 
   it("[CP-45] cada fallo purga los registros con más de 24 h sin actividad", async () => {

@@ -1,10 +1,11 @@
 import { auth } from "@/lib/auth";
+import { activeInRangeWhere } from "@/lib/employee-history";
 import { prisma } from "@/lib/db";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Users, Clock, AlertCircle, AlertTriangle, Coins } from "lucide-react";
 import Link from "next/link";
-import { formatTime } from "@/lib/utils";
+import { formatTime, todayColombia } from "@/lib/utils";
 import { getSessionPermissions } from "@/lib/get-permissions";
 import { PERMISSIONS } from "@/lib/permission-keys";
 
@@ -38,7 +39,7 @@ export default async function DashboardPage() {
   // Solo se consulta lo que el usuario tiene permiso de ver
   const [totalEmployees, todayEntries, pendingCheckout, historicalPending, tipToday, tipYesterday] = await Promise.all([
     canViewEmployees
-      ? prisma.employee.count({ where: { tenantId, active: true } })
+      ? prisma.employee.count({ where: { tenantId, ...activeInRangeWhere(todayColombia(), todayColombia()) } })
       : Promise.resolve(0),
     canViewTimeEntries
       ? prisma.timeEntry.findMany({

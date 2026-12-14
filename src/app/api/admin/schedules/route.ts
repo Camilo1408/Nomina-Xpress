@@ -7,6 +7,7 @@ import { sessionCan } from "@/lib/get-permissions";
 import { PERMISSIONS } from "@/lib/permission-keys";
 import { buildRestDayShift, buildWorkShift } from "@/lib/schedule-shifts";
 import { forbidden, readJsonBody, unauthorized } from "@/lib/api-response";
+import { inactiveDaysError } from "@/lib/employee-activity";
 
 const shiftSchema = z.object({
   employeeId: z.string(),
@@ -74,6 +75,9 @@ export async function POST(req: Request) {
       );
     }
   }
+  // RN-23: sin turnos en días en que el empleado no estaba activo.
+  const inactive = await inactiveDaysError(session.user.tenantId, shifts);
+  if (inactive) return NextResponse.json({ error: inactive }, { status: 409 });
 
   const schedule = await prisma.schedule.create({
     data: {

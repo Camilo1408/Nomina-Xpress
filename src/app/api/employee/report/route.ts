@@ -32,7 +32,7 @@ export async function GET(req: Request) {
 
   if (!employee) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-  const [entries, adjustments, tipDists] = await Promise.all([
+  const [entries, adjustments, tipDists, rates] = await Promise.all([
     prisma.timeEntry.findMany({ where: { tenantId, employeeId, date: { gte: from, lte: to } } }),
     // Mismo criterio que fetchPayrollPeriodData: el ajuste se ancla en periodStart.
     prisma.payAdjustment.findMany({ where: { tenantId, employeeId, periodStart: { gte: from, lte: to } } }),
@@ -41,9 +41,11 @@ export async function GET(req: Request) {
       include: { tipEntry: { select: { date: true, totalAmount: true } } },
       orderBy: { tipEntry: { date: "asc" } },
     }),
+    // RN-22: cada día se paga con la tarifa vigente en esa fecha.
+    prisma.employeeRate.findMany({ where: { tenantId, employeeId, effectiveFrom: { lte: to } } }),
   ]);
 
-  const result = calculatePayroll(employee, entries, adjustments);
+  const result = calculatePayroll(employee, entries, adjustments, rates);
   const totalTips = Math.round(tipDists.reduce((s, d) => s + Number(d.amount), 0));
   const tipDistributions = tipDists.map((d) => ({
     date: d.tipEntry.date,

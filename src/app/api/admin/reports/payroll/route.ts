@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { calculatePayroll } from "@/lib/payroll";
+import { activeInRangeWhere } from "@/lib/employee-history";
 import { resolveBonusesForEmployees } from "@/lib/bonus-service";
 import { resolveDiscountsForEmployees } from "@/lib/discount-service";
 import { clampFinalPay } from "@/lib/discounts";
@@ -31,7 +32,8 @@ export async function GET(req: Request) {
   const employees = await prisma.employee.findMany({
     where: {
       tenantId,
-      active: true,
+      // RN-23: quien estuvo activo algún día del periodo, aunque hoy esté inactivo.
+      ...activeInRangeWhere(from, to),
       ...(payType ? { payType } : {}),
       ...(employeeId ? { id: employeeId } : {}),
     },
@@ -48,8 +50,8 @@ export async function GET(req: Request) {
   const periodData = await fetchPayrollPeriodData(tenantId, from, to, employees.map((e) => e.id));
 
   const results = employees.map((emp) => {
-      const { entries, adjustments, tipDists, contestPayments } = periodData.get(emp.id)!;
-      const payroll = calculatePayroll(emp, entries, adjustments);
+      const { entries, adjustments, tipDists, contestPayments, rates } = periodData.get(emp.id)!;
+      const payroll = calculatePayroll(emp, entries, adjustments, rates);
       const totalTips = tipDists.reduce((s, d) => s + Number(d.amount), 0);
       const empBonuses = bonusMap.get(emp.id) ?? { bonuses: [], totalBonuses: 0 };
       const empDiscounts = discountMap.get(emp.id) ?? { discounts: [], totalDiscounts: 0 };
