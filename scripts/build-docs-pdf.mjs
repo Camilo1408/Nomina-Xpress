@@ -2,13 +2,13 @@
  * Genera los PDF de la documentación a partir de los .md (fuente de verdad).
  *
  * Renderiza DOCUMENTACION_COMPLETA_DEL_PROYECTO.md y MANUAL_DE_USUARIO.md a HTML
- * (con las imágenes de docs/img/ embebidas) y los imprime a PDF con el Chromium de
+ * (con las imágenes de docs/manual/img/ embebidas) y los imprime a PDF con el Chromium de
  * Playwright. No requiere pandoc/wkhtmltopdf ni conexión a internet.
  *
  * Uso:  node scripts/build-docs-pdf.mjs
  *
  * Regenera los PDF cada vez que cambie alguno de los dos .md o las capturas de
- * docs/img/ (ver scripts/capture-docs-screenshots.mjs para las capturas).
+ * docs/manual/img/ (ver scripts/capture-docs-screenshots.mjs para las capturas).
  */
 import { chromium } from "@playwright/test";
 import { marked } from "marked";
@@ -18,8 +18,8 @@ import path from "node:path";
 const ROOT = path.resolve(import.meta.dirname, "..");
 
 const DOCS = [
-  { md: "DOCUMENTACION_COMPLETA_DEL_PROYECTO.md", pdf: "DOCUMENTACION_COMPLETA_DEL_PROYECTO.pdf" },
-  { md: "MANUAL_DE_USUARIO.md", pdf: "MANUAL_DE_USUARIO.pdf" },
+  { md: "docs/tecnica/DOCUMENTACION_COMPLETA_DEL_PROYECTO.md", pdf: "docs/tecnica/DOCUMENTACION_COMPLETA_DEL_PROYECTO.pdf" },
+  { md: "docs/manual/MANUAL_DE_USUARIO.md", pdf: "docs/manual/MANUAL_DE_USUARIO.pdf" },
 ];
 
 const CSS = `
@@ -99,18 +99,18 @@ function toFileUrl(p) {
   return "file:///" + path.resolve(ROOT, p).replace(/\\/g, "/");
 }
 
-/** Reescribe rutas de imagen relativas (docs/img/x.png) a file:// absolutas. */
-function resolveImagePaths(html) {
+/** Reescribe rutas de imagen relativas al .md (img/x.png) a file:// absolutas. */
+function resolveImagePaths(html, mdDir) {
   return html.replace(/src="([^"]+)"/g, (match, src) => {
     if (/^(https?:|file:|data:)/.test(src)) return match;
-    return `src="${toFileUrl(src)}"`;
+    return `src="${toFileUrl(path.join(mdDir, src))}"`;
   });
 }
 
 async function buildOne(browser, { md, pdf }) {
   const mdPath = path.join(ROOT, md);
   const source = await readFile(mdPath, "utf-8");
-  const bodyHtml = resolveImagePaths(marked.parse(source));
+  const bodyHtml = resolveImagePaths(marked.parse(source), path.dirname(md));
 
   const html = `<!doctype html>
 <html lang="es">

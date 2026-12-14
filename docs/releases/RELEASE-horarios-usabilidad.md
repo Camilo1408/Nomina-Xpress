@@ -1,7 +1,7 @@
 # Release — Horarios: usabilidad
 
 Checklist de despliegue para la rama `feat/horarios-usabilidad`.
-Reglas generales en [DESPLIEGUES.md](../DESPLIEGUES.md).
+Reglas generales en [DESPLIEGUES.md](../operacion/DESPLIEGUES.md).
 
 ## Qué entra
 

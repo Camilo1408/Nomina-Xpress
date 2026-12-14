@@ -6,11 +6,11 @@ Actions vuelca, cifra y archiva cada base de la lista `DB_TARGETS`.
 
 ## Cómo funciona
 
-El workflow [`backup-db.yml`](.github/workflows/backup-db.yml) corre cada
+El workflow [`backup-db.yml`](../../.github/workflows/backup-db.yml) corre cada
 **domingo a las 03:00 UTC** (o manualmente desde **Actions → Weekly DB Backup →
 Run workflow**). Por cada cliente en `DB_TARGETS`:
 
-1. Vuelca la base con [`scripts/db-dump.mjs`](scripts/db-dump.mjs) (solo lectura,
+1. Vuelca la base con [`scripts/db-dump.mjs`](../../scripts/db-dump.mjs) (solo lectura,
    vía `@libsql/client`) a `backup-<cliente>-<fecha>.sql`.
 2. Lo cifra con GPG / AES-256 usando `BACKUP_GPG_PASSPHRASE`.
 3. Sube todos los `.gpg` como un artefacto con retención de **180 días (~6 meses)**.
@@ -32,7 +32,7 @@ Ejemplo de `DB_TARGETS` (una línea; incluye demo y cada cliente):
 ```
 
 > Los tokens quedan enmascarados en los logs (`::add-mask::`). `DB_TARGETS` es
-> también la fuente de verdad de [`migrate-db.yml`](.github/workflows/migrate-db.yml).
+> también la fuente de verdad de [`migrate-db.yml`](../../.github/workflows/migrate-db.yml).
 
 ## ⚠️ Requisito para que la retención llegue a 180 días
 
@@ -132,7 +132,7 @@ El header del dump (`-- Tabla: X (N filas)`) indica los conteos esperados por ta
 
 Verificado 2026-07-08: dump de cucina-fiori (solo lectura) → restauración en base
 local → **19 tablas, 1383 filas, conteos idénticos**. El par
-[`db-dump.mjs`](scripts/db-dump.mjs) / [`db-restore.mjs`](scripts/db-restore.mjs)
+[`db-dump.mjs`](../../scripts/db-dump.mjs) / [`db-restore.mjs`](../../scripts/db-restore.mjs)
 produce SQL estándar restaurable.
 
 Verificado 2026-11-05: el backup **cifrado** de cucina-fiori (ejecución `42074043553`)

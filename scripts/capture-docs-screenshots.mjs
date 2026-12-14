@@ -7,10 +7,10 @@
  *
  * Uso:
  *   node scripts/capture-docs-screenshots.mjs
- *   BASE_URL=http://localhost:3000 OUT_DIR=docs/img PERIOD_FROM=2026-07-01 \
+ *   BASE_URL=http://localhost:3000 OUT_DIR=docs/manual/img PERIOD_FROM=2026-07-01 \
  *     PERIOD_TO=2026-07-15 node scripts/capture-docs-screenshots.mjs
  *
- * Las imágenes van a `docs/img/`. Regenéralas cuando la UI cambie: el manual las
+ * Las imágenes van a `docs/manual/img/`. Regenéralas cuando la UI cambie: el manual las
  * referencia por nombre, así que basta con volver a ejecutar este script.
  */
 import { chromium } from "@playwright/test";
@@ -19,7 +19,7 @@ import path from "node:path";
 import { loginCredentials } from "./lib/credentials.mjs";
 
 const BASE_URL = process.env.BASE_URL ?? "http://localhost:3000";
-const OUT_DIR = process.env.OUT_DIR ?? "docs/img";
+const OUT_DIR = process.env.OUT_DIR ?? "docs/manual/img";
 /** Quincena con datos en el seed de demostración. */
 const PERIOD_FROM = process.env.PERIOD_FROM ?? "2026-07-01";
 const PERIOD_TO = process.env.PERIOD_TO ?? "2026-07-15";

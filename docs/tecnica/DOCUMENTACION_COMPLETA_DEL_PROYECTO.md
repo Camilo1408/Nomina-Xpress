@@ -1,7 +1,7 @@
 # Documentación Completa del Proyecto — Restaurant Nómina Xpress
 
 > Documento técnico para desarrolladores y mantenedores. Para el uso funcional del
-> sistema por parte del cliente, ver [MANUAL_DE_USUARIO.md](MANUAL_DE_USUARIO.md).
+> sistema por parte del cliente, ver [MANUAL_DE_USUARIO.md](../manual/MANUAL_DE_USUARIO.md).
 > Última revisión de contenido contra el código: **2026-07-31** (commit `67ce86a`).
 > Autenticación, seguridad, entorno, migraciones y mantenimiento revisados el
 > **2026-11-05** (commit `319db0c`, Fase 0 del Plan de Calidad v3.2).
@@ -74,7 +74,7 @@ push, personalización por tenant (colores/logo), backups y migraciones por clie
 
 **No incluye (fuera de alcance):** el **módulo de inventario** es una aplicación
 **externa** e independiente; Nómina Xpress solo actúa como **fuente de verdad de
-permisos** para él (ver [docs/INTEGRACION_INVENTARIO.md](docs/INTEGRACION_INVENTARIO.md)).
+permisos** para él (ver [docs/INTEGRACION_INVENTARIO.md](INTEGRACION_INVENTARIO.md)).
 La integración está **desactivada por defecto** mediante feature flag. Tampoco se
 incluye facturación electrónica, contabilidad ni liquidación de prestaciones
 sociales/seguridad social.
@@ -206,15 +206,19 @@ restaurant-nomina/
 │   └── proxy.ts                   # Middleware de Next.js 16
 ├── scripts/                       # Utilidades de mantenimiento (backups, fixes, e2e)
 │   ├── capture-docs-screenshots.mjs   # Regenera las capturas del manual (Playwright)
-│   └── build-docs-pdf.mjs             # Regenera los PDF desde los .md (Playwright, sin pandoc)
-├── .github/workflows/             # backup-db.yml, migrate-db.yml
+│   ├── build-docs-pdf.mjs             # Regenera los PDF desde los .md (Playwright, sin pandoc)
+│   └── iniciar.ps1                    # Arranque local del servidor de desarrollo (Windows)
+├── .github/workflows/             # ci.yml, backup-db.yml, migrate-db.yml
 ├── docs/
-│   ├── img/                       # Capturas del MANUAL_DE_USUARIO (generadas, no editar a mano)
-│   ├── INTEGRACION_INVENTARIO.md
+│   ├── manual/                    # MANUAL_DE_USUARIO (.md y .pdf) e img/ (capturas generadas)
+│   ├── tecnica/                   # Esta documentación (.md y .pdf), INTEGRACION_INVENTARIO,
+│   │                              # SPEC_FIX_INVENTARIO_BARRA
+│   ├── operacion/                 # DESPLIEGUES.md (runbook por cliente), BACKUP.md
+│   ├── releases/                  # RELEASE-*.md: pasos de despliegue de cada entrega
 │   └── superpowers/               # Planes y specs históricos
 ├── next.config.ts                 # Cabeceras de seguridad (CSP, HSTS…)
 ├── prisma.config.ts  vercel.json  vitest.config.ts
-└── README / CLAUDE / DESPLIEGUES / BACKUP / DOCUMENTACION_COMPLETA / MANUAL_DE_USUARIO
+└── README.md  CLAUDE.md  AGENTS.md
 ```
 
 ## 7. Tecnologías y su propósito
@@ -251,7 +255,7 @@ Ver versiones exactas en `package.json`. Producción: `next`, `react`/`react-dom
 ## 9. Configuración del entorno
 
 Plantilla en `.env.example`. Variables (ver también la matriz por cliente en
-[DESPLIEGUES.md](DESPLIEGUES.md)):
+[DESPLIEGUES.md](../operacion/DESPLIEGUES.md)):
 
 | Variable | Ámbito | Descripción |
 |---|---|---|
@@ -266,7 +270,7 @@ Plantilla en `.env.example`. Variables (ver también la matriz por cliente en
 | `NEXT_PUBLIC_INVENTARIO_APP_URL` | opcional | Feature flag del inventario (vacío/ausente = OFF). |
 | `AUTH_COOKIE_DOMAIN` | opcional (prod) | Dominio de la cookie de sesión compartida con el inventario (p. ej. `.cucinadeifiori.com`). Sin definir = cookie host-only por defecto. Ver §5.3. |
 | `BACKUP_GPG_PASSPHRASE` | GitHub Actions | Cifra los backups semanales (secret del repo, no de Vercel). |
-| `DB_TARGETS` | GitHub Actions | JSON array `[{name,url,token}]` con la BD de cada cliente; fuente de verdad de `backup-db.yml`. Ver [BACKUP.md](BACKUP.md). |
+| `DB_TARGETS` | GitHub Actions | JSON array `[{name,url,token}]` con la BD de cada cliente; fuente de verdad de `backup-db.yml`. Ver [BACKUP.md](../operacion/BACKUP.md). |
 | `NOMINA_SYNC_SECRET` | prod (con inventario) | Secreto compartido del webhook `/api/inventory-permissions/sync`. |
 | `NX_PASSWORD_<USUARIO>` | solo terminal | Clave de cada usuario que crean o reinician los scripts operativos; si falta, se genera al azar. |
 | `AUDIT_BASE_URL` / `AUDIT_USER` / `AUDIT_PASS` | solo terminal | Destino y cuenta de `scripts/e2e-prod-audit.mjs`. |
@@ -346,8 +350,8 @@ Otros comandos: `npm run build` (incluye `prisma generate`), `npm run start`,
   ni el workflow `migrate-db.yml`: el historial de `prisma/migrations/` está desincronizado
   desde junio de 2026. Cada cambio de esquema tiene su script idempotente
   `prisma/turso-migrate-*.mjs` con rollback, que se corre a mano en el demo antes del merge
-  y en cada cliente antes de promoverlo. Ver [DESPLIEGUES.md](DESPLIEGUES.md) y
-  [BACKUP.md](BACKUP.md).
+  y en cada cliente antes de promoverlo. Ver [DESPLIEGUES.md](../operacion/DESPLIEGUES.md) y
+  [BACKUP.md](../operacion/BACKUP.md).
 
 ## 13. Módulos principales
 
@@ -508,7 +512,7 @@ externa): `inventory:view`, `products:create|edit|delete`, `categories:manage`,
 registrados), `daily:reopen`, `reports:view`, `users:manage` y **`audit:view`**. Además,
 claves **dinámicas** por categoría
 `inventory:daily:<slug>:<view|open|close|edit|history>`
-(ver [docs/INTEGRACION_INVENTARIO.md](docs/INTEGRACION_INVENTARIO.md)).
+(ver [docs/INTEGRACION_INVENTARIO.md](INTEGRACION_INVENTARIO.md)).
 
 ## 16. Flujos de trabajo principales
 
@@ -630,7 +634,7 @@ de permisos individuales aplica de inmediato y un cambio de rol cierra la sesió
 >   este repositorio público. Se retiraron del código y el propietario las cambió el mismo
 >   día; siguen en el historial de git, por eso cuenta solo el cambio de claves.
 >
-> Detalle en [docs/RELEASE-fase0-seguridad.md](docs/RELEASE-fase0-seguridad.md).
+> Detalle en [docs/RELEASE-fase0-seguridad.md](../releases/RELEASE-fase0-seguridad.md).
 
 ## 21. Auditabilidad y trazabilidad
 
@@ -651,7 +655,7 @@ de permisos individuales aplica de inmediato y un cambio de rol cierra la sesió
 
 ## 22. Despliegue y producción
 
-Ver [DESPLIEGUES.md](DESPLIEGUES.md) (fuente de verdad). Resumen:
+Ver [DESPLIEGUES.md](../operacion/DESPLIEGUES.md) (fuente de verdad). Resumen:
 
 - **Un solo código base (`main`).** El demo `nomina-xpress` auto-deploya `main`; cada
   cliente tiene una **rama puntero** `client/<cliente>` (fast-forward, sin código
@@ -666,7 +670,7 @@ Ver [DESPLIEGUES.md](DESPLIEGUES.md) (fuente de verdad). Resumen:
 - **Backups per-cliente:** workflow semanal (domingos 03:00 UTC) que recorre el secret
   `DB_TARGETS`, vuelca cada BD, la cifra con **GPG/AES-256** y la archiva con retención de
   **180 días**. Si el backup falla, el workflow **abre un issue de GitHub** como alerta.
-  Ver [BACKUP.md](BACKUP.md).
+  Ver [BACKUP.md](../operacion/BACKUP.md).
 - **Migraciones por cliente:** workflow `migrate-db.yml` sobre el mismo `DB_TARGETS`.
 - **Cookie compartida con inventario:** si el cliente integra Inventory Xpress, definir
   `AUTH_COOKIE_DOMAIN` en **ambos** proyectos con el mismo valor y el mismo
@@ -687,8 +691,8 @@ Ver [DESPLIEGUES.md](DESPLIEGUES.md) (fuente de verdad). Resumen:
   reset de usuarios, e2e). Revisar antes de ejecutar contra producción.
 - **Auditoría:** verificar periódicamente que el cron de purga corre (logs de Vercel).
 - **Documentación:** al añadir una funcionalidad, actualizar este documento, el
-  [MANUAL_DE_USUARIO.md](MANUAL_DE_USUARIO.md) y, si cambia arquitectura, `CLAUDE.md`.
-- **Capturas del manual:** viven en `docs/img/` y son **generadas**, no se editan a mano.
+  [MANUAL_DE_USUARIO.md](../manual/MANUAL_DE_USUARIO.md) y, si cambia arquitectura, `CLAUDE.md`.
+- **Capturas del manual:** viven en `docs/manual/img/` y son **generadas**, no se editan a mano.
   Tras un cambio de UI, con la BD sembrada (`npx tsx prisma/seed-local.ts`) y el servidor
   arriba (`npm run dev`), ejecutar:
 
@@ -698,8 +702,8 @@ Ver [DESPLIEGUES.md](DESPLIEGUES.md) (fuente de verdad). Resumen:
 
   Sobrescribe los PNG con los mismos nombres que referencia el manual. Requiere el
   navegador de Playwright (`npx playwright install chromium` la primera vez).
-- **PDF de la documentación:** `DOCUMENTACION_COMPLETA_DEL_PROYECTO.pdf` y
-  `MANUAL_DE_USUARIO.pdf` son **generados** desde sus `.md` (fuente de verdad) con:
+- **PDF de la documentación:** `docs/tecnica/DOCUMENTACION_COMPLETA_DEL_PROYECTO.pdf` y
+  `docs/manual/MANUAL_DE_USUARIO.pdf` son **generados** desde sus `.md` (fuente de verdad) con:
 
   ```bash
   npm run docs:pdf
@@ -707,7 +711,7 @@ Ver [DESPLIEGUES.md](DESPLIEGUES.md) (fuente de verdad). Resumen:
 
   `scripts/build-docs-pdf.mjs` convierte Markdown → HTML → PDF con el Chromium de
   Playwright (sin pandoc/wkhtmltopdf). Regenerar ambos PDF cada vez que cambie alguno de
-  los `.md` o las capturas de `docs/img/`, antes de entregarlos al cliente.
+  los `.md` o las capturas de `docs/manual/img/`, antes de entregarlos al cliente.
 
 ## 24. Recomendaciones para futuros desarrolladores
 
@@ -727,7 +731,7 @@ Ver [DESPLIEGUES.md](DESPLIEGUES.md) (fuente de verdad). Resumen:
 ## 25. Limitaciones actuales
 
 - **Inventario desactivado** por defecto (flag) y con la pantalla de matriz de permisos
-  por categoría **pendiente/por validar** (ver docs/INTEGRACION_INVENTARIO.md).
+  por categoría **pendiente/por validar** (ver [INTEGRACION_INVENTARIO.md](INTEGRACION_INVENTARIO.md)).
 - **Login sin límite de intentos** ni bloqueo progresivo, y contraseña mínima de 6
   caracteres (Fase 1 del Plan de Calidad).
 - **La CSP bloquea Google Fonts** (`fonts.googleapis.com`): la app se ve con la fuente de

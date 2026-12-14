@@ -1,7 +1,7 @@
 # Release — Fase 0 de seguridad
 
 Corrección de los hallazgos críticos de la auditoría del 2026-11-05 (Plan de Calidad
-v3.2, sección 6.4.12). Reglas generales en [DESPLIEGUES.md](../DESPLIEGUES.md).
+v3.2, sección 6.4.12). Reglas generales en [DESPLIEGUES.md](../operacion/DESPLIEGUES.md).
 
 > **Estado: desplegado en producción el 2026-11-05.** PR #12 (`faf41b0`), más las
 > actualizaciones de Dependabot #13 (`5e13ff7`) y #14 (`319db0c`). El demo y Cucina dei
@@ -22,7 +22,7 @@ v3.2, sección 6.4.12). Reglas generales en [DESPLIEGUES.md](../DESPLIEGUES.md).
 
 Fuera del código, el mismo día: las contraseñas expuestas se cambiaron en producción, se
 activaron secret scanning, push protection y Dependabot, y se rotó la passphrase de los
-backups (ver [BACKUP.md](../BACKUP.md)).
+backups (ver [BACKUP.md](../operacion/BACKUP.md)).
 
 ## Cambio de base de datos
 

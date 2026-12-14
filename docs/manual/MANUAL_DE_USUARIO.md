@@ -7,7 +7,7 @@ paso, cómo usar cada funcionalidad.
 > **Sobre las capturas de pantalla:** las imágenes de este manual son capturas reales de
 > la aplicación con datos de demostración. Se regeneran con
 > `npm run docs:screenshots` (ver [sección 23](#23-cómo-actualizar-este-manual))
-> y viven en `docs/img/`.
+> y viven en `docs/manual/img/`.
 
 ## Índice
 
@@ -85,7 +85,7 @@ o tu **rol**, tu sesión se cierra en todos tus dispositivos y debes volver a in
 
 **Recomendación:** cambia tu contraseña inicial desde tu perfil la primera vez.
 
-![Pantalla de inicio de sesión con los campos Usuario y Contraseña y el botón Ingresar](docs/img/01-login.png)
+![Pantalla de inicio de sesión con los campos Usuario y Contraseña y el botón Ingresar](img/01-login.png)
 
 ---
 
@@ -126,7 +126,7 @@ accedes a cada módulo.
 **Resultado esperado:** ver el menú con las secciones permitidas por tu rol y el estado
 del día de un vistazo.
 
-![Dashboard con el menú lateral, las tarjetas del día y el aviso de propinas pendientes](docs/img/02-dashboard.png)
+![Dashboard con el menú lateral, las tarjetas del día y el aviso de propinas pendientes](img/02-dashboard.png)
 
 ---
 
@@ -162,9 +162,9 @@ credenciales** (crear/actualizar su cuenta de acceso al portal).
 nómina; cambiarlas después no recalcula quincenas ya pagadas hacia atrás salvo que
 reproceses el reporte.
 
-![Lista de personal con tarifas y estado](docs/img/03-personal-lista.png)
+![Lista de personal con tarifas y estado](img/03-personal-lista.png)
 
-![Formulario de nuevo empleado con tarifas, % de propina y tipo de pago](docs/img/04-personal-form.png)
+![Formulario de nuevo empleado con tarifas, % de propina y tipo de pago](img/04-personal-form.png)
 
 ---
 
@@ -232,11 +232,11 @@ reglas del día destino (máximo 2 turnos, sin solapes y tope de 15 h).
 **Recomendación:** registra las horas al día o al cierre de cada jornada para que la
 nómina de la quincena esté completa.
 
-![Lista de registro de horas con filtros, tipo Normal/Especial y un turno que cruza la medianoche](docs/img/06-horas-lista.png)
+![Lista de registro de horas con filtros, tipo Normal/Especial y un turno que cruza la medianoche](img/06-horas-lista.png)
 
-![Formulario de registro de horas con entrada, salida, turno partido y la nota de cruce de medianoche](docs/img/07-horas-form.png)
+![Formulario de registro de horas con entrada, salida, turno partido y la nota de cruce de medianoche](img/07-horas-form.png)
 
-![Confirmación cuando el día supera las 8 horas, con el detalle de entrada y salida](docs/img/07b-horas-confirmacion.png)
+![Confirmación cuando el día supera las 8 horas, con el detalle de entrada y salida](img/07b-horas-confirmacion.png)
 
 ---
 
@@ -259,9 +259,9 @@ los vean.
 - Un horario **no publicado** no lo ve el empleado. Recuerda **Publicar**.
 - Puedes **despublicar** para editarlo y volver a publicar.
 
-![Lista de horarios con su estado Publicado y las acciones de editar, publicar y eliminar](docs/img/08-horarios-lista.png)
+![Lista de horarios con su estado Publicado y las acciones de editar, publicar y eliminar](img/08-horarios-lista.png)
 
-![Cuadrícula del horario semanal con los turnos por empleado y día](docs/img/09-horario-detalle.png)
+![Cuadrícula del horario semanal con los turnos por empleado y día](img/09-horario-detalle.png)
 
 ---
 
@@ -293,9 +293,9 @@ detalle **Por día** o **Por personal**.
 **Recomendación:** registra las propinas del mismo día para que coincidan con las horas
 trabajadas registradas.
 
-![Propinas del período con totales y el reparto por empleado del día](docs/img/10-propinas.png)
+![Propinas del período con totales y el reparto por empleado del día](img/10-propinas.png)
 
-![Formulario para registrar las propinas del día con fecha, total y notas](docs/img/11-propinas-form.png)
+![Formulario para registrar las propinas del día con fecha, total y notas](img/11-propinas-form.png)
 
 ---
 
@@ -328,7 +328,7 @@ aparece aplicado a los empleados que corresponde, sin registrarlo manualmente ca
 **Recomendación:** usa bonos/descuentos para lo recurrente (auxilio de transporte, cuota
 de préstamo) y los **ajustes de pago** (sección 10) para casos puntuales de un período.
 
-![Gestión de bonos con los bonos configurados, su alcance y frecuencia](docs/img/05-bonos-modal.png)
+![Gestión de bonos con los bonos configurados, su alcance y frecuencia](img/05-bonos-modal.png)
 
 ---
 
@@ -351,7 +351,7 @@ de préstamo) y los **ajustes de pago** (sección 10) para casos puntuales de un
 **Diferencia con bonos/descuentos:** los ajustes son **puntuales para un período**; los
 bonos/descuentos son **reglas recurrentes**.
 
-![Modal de ajuste de pago con tipo Bono/Descuento, monto y descripción](docs/img/13-ajuste-pago.png)
+![Modal de ajuste de pago con tipo Bono/Descuento, monto y descripción](img/13-ajuste-pago.png)
 
 ---
 
@@ -385,7 +385,7 @@ total pagable (son informativas).
 
 **Recomendación:** revisa el reporte en pantalla antes de exportar y pagar.
 
-![Reporte de nómina con totales, detalle por empleado y los botones de exportación](docs/img/12-reporte-nomina.png)
+![Reporte de nómina con totales, detalle por empleado y los botones de exportación](img/12-reporte-nomina.png)
 
 ---
 
@@ -399,7 +399,7 @@ período.
 turnos** → revisa y exporta con **Exportar PDF (turnos)** / **Exportar Excel (turnos)**.
 **Resultado esperado:** detalle de turnos por empleado en el período elegido.
 
-![Reporte de turnos por empleado y período](docs/img/14-reporte-turnos.png)
+![Reporte de turnos por empleado y período](img/14-reporte-turnos.png)
 
 ---
 
@@ -428,7 +428,7 @@ sesiones abiertas** de inmediato: ya no puede seguir trabajando con una sesión 
 - *Nombre de usuario repetido:* debe ser único.
 - Los cambios de rol/permisos aplican **tras re-login** del usuario afectado.
 
-![Lista de usuarios del portal con su rol y estado](docs/img/15-usuarios.png)
+![Lista de usuarios del portal con su rol y estado](img/15-usuarios.png)
 
 ---
 
@@ -462,9 +462,9 @@ usa **exactamente** esos permisos (reemplaza a su rol base).
   admin (aunque su rol base sea Empleado).
 - Recuerda: los cambios aplican **tras re-login**.
 
-![Lista de roles personalizados](docs/img/16-roles-lista.png)
+![Lista de roles personalizados](img/16-roles-lista.png)
 
-![Matriz de permisos por módulo y acción al crear un rol](docs/img/17-roles-matriz.png)
+![Matriz de permisos por módulo y acción al crear un rol](img/17-roles-matriz.png)
 
 ---
 
@@ -483,7 +483,7 @@ creación/edición/eliminación de datos, publicaciones, exportaciones, etc.
 - El historial es **inmutable**: no se puede editar ni borrar desde la app.
 - Se conserva por **6 meses** (configurable) y luego se purga automáticamente.
 
-![Bitácora de auditoría con usuario, acción, módulo, fecha y resultado](docs/img/18-auditoria.png)
+![Bitácora de auditoría con usuario, acción, módulo, fecha y resultado](img/18-auditoria.png)
 
 ---
 
@@ -525,9 +525,9 @@ patronales, decretos puntuales) que el calendario nacional no incluye.
 **Recomendación:** registra los festivos locales **antes** de cerrar la quincena; aunque
 el recálculo es retroactivo, así evitas revisar totales dos veces.
 
-![Pantalla de festivos con el bloque personalizado y el listado de festivos nacionales](docs/img/19-festivos.png)
+![Pantalla de festivos con el bloque personalizado y el listado de festivos nacionales](img/19-festivos.png)
 
-![Formulario de nuevo festivo con nombre, mes, día y vigencia](docs/img/20-festivo-form.png)
+![Formulario de nuevo festivo con nombre, mes, día y vigencia](img/20-festivo-form.png)
 
 ---
 
@@ -545,7 +545,7 @@ el recálculo es retroactivo, así evitas revisar totales dos veces.
 **Resultado esperado:** el sistema muestra tu logo y colores; el texto se ajusta
 automáticamente para mantener buen contraste y legibilidad.
 
-![Configuración del restaurante con nombre, colores y logo](docs/img/21-configuracion.png)
+![Configuración del restaurante con nombre, colores y logo](img/21-configuracion.png)
 
 ---
 
@@ -565,7 +565,7 @@ dispositivos y te pide ingresar con la nueva.
 > **ADMIN con empleado vinculado:** además verás **Mi Quincena** y **Mi Horario** dentro
 > del área admin, igual que un empleado.
 
-![Perfil del administrador con el formulario de cambio de contraseña](docs/img/22-perfil.png)
+![Perfil del administrador con el formulario de cambio de contraseña](img/22-perfil.png)
 
 ---
 
@@ -583,7 +583,7 @@ quincena, el **total estimado final** y el detalle de **tus registros** día por
 > Los valores son **estimados** con la información registrada hasta ese momento; el valor
 > definitivo es el del reporte de nómina que emite la administración.
 
-![Portal del empleado en Mi Quincena con horas, bonos, descuentos y total estimado](docs/img/23-portal-mi-quincena.png)
+![Portal del empleado en Mi Quincena con horas, bonos, descuentos y total estimado](img/23-portal-mi-quincena.png)
 
 ---
 
@@ -597,7 +597,7 @@ quincena, el **total estimado final** y el detalle de **tus registros** día por
 
 **Situación común:** si no ves turnos, es que el horario **aún no fue publicado**.
 
-![Portal del empleado en Mi Horario con la semana y sus turnos](docs/img/24-portal-mi-horario.png)
+![Portal del empleado en Mi Horario con la semana y sus turnos](img/24-portal-mi-horario.png)
 
 ---
 
@@ -618,7 +618,7 @@ ingresar con la nueva) y, si activaste notificaciones, avisos en tu dispositivo.
 **Situación común:** si bloqueaste los permisos del navegador, deberás habilitarlos desde
 la configuración del navegador para recibir notificaciones.
 
-![Perfil del empleado con cambio de contraseña y activación de notificaciones](docs/img/25-portal-perfil.png)
+![Perfil del empleado con cambio de contraseña y activación de notificaciones](img/25-portal-perfil.png)
 
 ---
 
@@ -678,7 +678,7 @@ npm run docs:screenshots
 ```
 
 El script inicia sesión con las credenciales del seed de demostración, recorre cada
-pantalla y sobrescribe los PNG de `docs/img/` con los mismos nombres que referencia este
+pantalla y sobrescribe los PNG de `docs/manual/img/` con los mismos nombres que referencia este
 documento. El período que retrata se controla con `PERIOD_FROM` / `PERIOD_TO`.
 
 Después, para regenerar los PDF (este manual y la documentación técnica) con las

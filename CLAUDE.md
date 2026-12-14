@@ -159,7 +159,7 @@ por su rol). PROPRIETARY y SUPERADMIN abren Usuarios del portal aunque no tengan
 - `src/lib/pdf/` — Plantilla PDF de nómina
 - `src/lib/excel/` — Plantilla Excel de nómina
 - `src/types/` — Tipos TypeScript compartidos
-- `docs/img/` — Capturas del manual de usuario (**generadas** con `node scripts/capture-docs-screenshots.mjs`, no editar a mano)
+- `docs/manual/` — Manual de usuario (`.md` fuente y `.pdf` generado); `docs/manual/img/` son sus capturas (**generadas** con `node scripts/capture-docs-screenshots.mjs`, no editar a mano)
 
 ### Data Flow
 
@@ -233,7 +233,7 @@ por su rol). PROPRIETARY y SUPERADMIN abren Usuarios del portal aunque no tengan
 
 ## Environment Variables
 
-Plantilla completa en `.env.example`. Matriz por cliente en [DESPLIEGUES.md](DESPLIEGUES.md).
+Plantilla completa en `.env.example`. Matriz por cliente en [DESPLIEGUES.md](docs/operacion/DESPLIEGUES.md).
 
 **Se validan al arrancar** (H11, CP-52): `src/instrumentation.ts` llama a `assertEnv()` de
 `src/lib/env.ts`. Sin `TURSO_DATABASE_URL`, sin secreto de sesión o con una base `libsql://`
@@ -272,4 +272,4 @@ Una variable nueva se agrega al esquema, a `ENV_KEYS` y a `.env.example` (una pr
 5. **Server Components por defecto.** Solo `"use client"` cuando hay hooks o event handlers.
 6. **Formato de moneda consistente.** Siempre usar `formatCurrency()` de `@/lib/utils`.
 7. **Cero secretos en el repositorio.** Ni contraseñas, ni tokens, ni URLs de producción con credenciales. El repositorio es público y tiene secret scanning y push protection activos.
-8. **Migración antes que código.** Un cambio de esquema se aplica con su script en el demo antes del merge y en cada cliente antes de promoverlo (ver `DESPLIEGUES.md`).
+8. **Migración antes que código.** Un cambio de esquema se aplica con su script en el demo antes del merge y en cada cliente antes de promoverlo (ver `docs/operacion/DESPLIEGUES.md`).

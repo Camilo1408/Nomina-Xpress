@@ -1,7 +1,7 @@
 # Release — Concursos e incentivos
 
 Checklist de despliegue para la rama `feat/concursos`.
-Reglas generales en [DESPLIEGUES.md](../DESPLIEGUES.md).
+Reglas generales en [DESPLIEGUES.md](../operacion/DESPLIEGUES.md).
 
 > **Estado: desplegado en producción el 2026-10-05** (hora de Colombia).
 > `feat/concursos` se mergeó a `main` en `d477699` y esa misma noche quedaron
@@ -134,7 +134,7 @@ queda pendiente para quien tenga un entorno con esos usuarios.
 Orden obligatorio. La migración va **antes** del código que la necesita.
 
 1. **Push de la rama** y revisión (PR o revisión directa, según se acuerde).
-2. **Backup de la BD del demo** — ver [BACKUP.md](../BACKUP.md).
+2. **Backup de la BD del demo** — ver [BACKUP.md](../operacion/BACKUP.md).
 3. **Migrar el demo**: `node prisma/turso-migrate-concursos.mjs` con las
    credenciales del demo.
 4. **Merge a `main` y push** → el demo (`nomina-xpress`) se despliega solo.

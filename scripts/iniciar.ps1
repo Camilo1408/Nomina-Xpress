@@ -3,7 +3,7 @@
 # Uso: Doble clic o ejecutar en PowerShell
 # ==============================================
 
-$ProjectDir = $PSScriptRoot
+$ProjectDir = Split-Path -Parent $PSScriptRoot
 
 Write-Host ""
 Write-Host "========================================" -ForegroundColor Cyan

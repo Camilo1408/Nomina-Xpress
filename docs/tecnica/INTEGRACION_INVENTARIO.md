@@ -3,7 +3,7 @@
 > **Estado (2026-07):** el módulo de inventario es una app **externa** (otra base
 > de datos / otro despliegue). En el código base único de `main` la integración
 > está **desactivada por defecto** mediante el feature flag
-> `NEXT_PUBLIC_INVENTARIO_APP_URL` (ver [`DESPLIEGUES.md`](../DESPLIEGUES.md) y
+> `NEXT_PUBLIC_INVENTARIO_APP_URL` (ver [`DESPLIEGUES.md`](../operacion/DESPLIEGUES.md) y
 > `src/lib/feature-flags.ts`). Este documento describe el **contrato de permisos**
 > entre Nómina Xpress (fuente de verdad de permisos) y el Inventario, y qué está
 > implementado vs. pendiente.
