@@ -1,4 +1,6 @@
 import { prisma } from "@/lib/db";
+import { recentlyActiveWhere } from "@/lib/employee-history";
+import { todayColombia } from "@/lib/utils";
 import { notFound } from "next/navigation";
 import { ScheduleGrid } from "@/components/admin/schedules/ScheduleGrid";
 import { requirePagePermission } from "@/lib/require-permission";
@@ -19,7 +21,11 @@ export default async function EditSchedulePage({
       include: { shifts: true },
     }),
     prisma.employee.findMany({
-      where: { tenantId: session.user.tenantId, active: true },
+      where: {
+        tenantId: session.user.tenantId,
+        // RN-23: los activos y quienes ya figuran en este horario aunque hoy estén inactivos.
+        OR: [recentlyActiveWhere(todayColombia()), { scheduleShifts: { some: { scheduleId: id } } }],
+      },
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),

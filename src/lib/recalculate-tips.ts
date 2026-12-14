@@ -3,9 +3,13 @@ import { calculateTips, type TipEmployeeInput, type TipCalculation } from "@/lib
 import { calculateHours } from "@/lib/payroll";
 import { resolveContestDeductionsForDate } from "@/lib/contest-service";
 import type { Prisma } from "@/generated/prisma";
+import { isActiveOn } from "@/lib/employee-history";
 
 /**
  * Horas efectivas por empleado activo en un día, sumando ambos turnos.
+ *
+ * RN-23: "activo" es activo ESE día (periodos del empleado), no hoy. Así recalcular un día
+ * pasado no le quita la propina a quien trabajó y después fue desactivado.
  *
  * Extraído aquí porque el mismo bloque estaba repetido en POST /api/admin/tips,
  * PUT /api/admin/tips/[id] y en el recálculo. Con las reservas de concurso en
@@ -18,7 +22,17 @@ export async function collectEmployeeHoursForDate(
 ): Promise<TipEmployeeInput[]> {
   const timeEntries = await prisma.timeEntry.findMany({
     where: { tenantId, date },
-    include: { employee: { select: { id: true, name: true, tipPercent: true, active: true } } },
+    include: {
+      employee: {
+        select: {
+          id: true,
+          name: true,
+          tipPercent: true,
+          active: true,
+          activePeriods: { select: { startDate: true, endDate: true } },
+        },
+      },
+    },
   });
 
   const hoursMap = new Map<
@@ -27,7 +41,7 @@ export async function collectEmployeeHoursForDate(
   >();
 
   for (const te of timeEntries) {
-    if (!te.employee.active) continue;
+    if (!isActiveOn(te.employee.activePeriods, date, te.employee.active)) continue;
     const prev = hoursMap.get(te.employeeId) ?? { employee: te.employee, hours: 0 };
     let h = 0;
     if (te.checkOut) h += calculateHours(te.checkIn, te.checkOut);

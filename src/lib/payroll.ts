@@ -1,4 +1,17 @@
 import type { Employee, TimeEntry, PayAdjustment } from "@/generated/prisma";
+import { rateForDate, type RateLike } from "@/lib/employee-history";
+import { todayColombia } from "@/lib/utils";
+
+/** Horas del periodo pagadas con una misma tarifa (RN-22). */
+export interface RateSegment {
+  /** Vigencia de la tarifa; null = tarifa guardada en el empleado (sin historial). */
+  effectiveFrom: string | null;
+  hourlyRateNormal: number;
+  hourlyRateSpecial: number;
+  normalHours: number;
+  specialHours: number;
+  pay: number;
+}
 
 export interface PayrollResult {
   employeeId: string;
@@ -7,6 +20,11 @@ export interface PayrollResult {
   specialHours: number;
   hourlyRateNormal: number;
   hourlyRateSpecial: number;
+  /** Valor de las horas normales y especiales, sumando todos los tramos de tarifa. */
+  normalPay: number;
+  specialPay: number;
+  /** Un tramo por tarifa usada en el periodo, en orden de vigencia. */
+  rateSegments: RateSegment[];
   grossPay: number;
   adjustments: {
     id: string;
@@ -30,29 +48,62 @@ export function calculateHours(checkIn: Date, checkOut: Date): number {
 export function calculatePayroll(
   employee: Employee,
   entries: TimeEntry[],
-  adjustments: PayAdjustment[]
+  adjustments: PayAdjustment[],
+  /** RN-22: historial de tarifas. Sin él se usa la tarifa guardada en el empleado. */
+  rates: RateLike[] = []
 ): PayrollResult {
+  const fallback = {
+    hourlyRateNormal: Number(employee.hourlyRateNormal),
+    hourlyRateSpecial: Number(employee.hourlyRateSpecial),
+  };
+  // Tramos por tarifa, con horas sin redondear (el redondeo va al final, como siempre).
+  const segments = new Map<string, Omit<RateSegment, "pay">>();
   let normalHours = 0;
   let specialHours = 0;
+  let lastDate: string | null = null;
 
   for (const entry of entries) {
+    let hours = 0;
     // Primer turno
-    if (entry.checkOut) {
-      const hours = calculateHours(entry.checkIn, entry.checkOut);
-      if (entry.isSpecial) specialHours += hours;
-      else normalHours += hours;
-    }
+    if (entry.checkOut) hours += calculateHours(entry.checkIn, entry.checkOut);
     // Segundo turno (turno partido)
-    if (entry.checkIn2 && entry.checkOut2) {
-      const hours2 = calculateHours(entry.checkIn2, entry.checkOut2);
-      if (entry.isSpecial) specialHours += hours2;
-      else normalHours += hours2;
+    if (entry.checkIn2 && entry.checkOut2) hours += calculateHours(entry.checkIn2, entry.checkOut2);
+
+    const rate = rateForDate(rates, entry.date, fallback);
+    const key = rate.effectiveFrom ?? "";
+    const seg = segments.get(key) ?? { ...rate, normalHours: 0, specialHours: 0 };
+    if (entry.isSpecial) {
+      specialHours += hours;
+      seg.specialHours += hours;
+    } else {
+      normalHours += hours;
+      seg.normalHours += hours;
     }
+    segments.set(key, seg);
+    if (!lastDate || entry.date > lastDate) lastDate = entry.date;
   }
 
-  const rateNormal = Number(employee.hourlyRateNormal);
-  const rateSpecial = Number(employee.hourlyRateSpecial);
-  const grossPay = normalHours * rateNormal + specialHours * rateSpecial;
+  const rateSegments: RateSegment[] = [...segments.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([, seg]) => ({
+      ...seg,
+      normalHours: Math.round(seg.normalHours * 100) / 100,
+      specialHours: Math.round(seg.specialHours * 100) / 100,
+      pay: Math.round(seg.normalHours * seg.hourlyRateNormal + seg.specialHours * seg.hourlyRateSpecial),
+    }));
+
+  let normalPayRaw = 0;
+  let specialPayRaw = 0;
+  for (const seg of segments.values()) {
+    normalPayRaw += seg.normalHours * seg.hourlyRateNormal;
+    specialPayRaw += seg.specialHours * seg.hourlyRateSpecial;
+  }
+  const grossPay = normalPayRaw + specialPayRaw;
+
+  // Tarifa que se muestra como "la del periodo": la del último registro (sin registros, la de hoy).
+  const shown = rateForDate(rates, lastDate ?? todayColombia(), fallback);
+  const rateNormal = shown.hourlyRateNormal;
+  const rateSpecial = shown.hourlyRateSpecial;
 
   const adjustmentDetails = adjustments.map((a) => ({
     id: a.id,
@@ -75,6 +126,9 @@ export function calculatePayroll(
     specialHours: Math.round(specialHours * 100) / 100,
     hourlyRateNormal: rateNormal,
     hourlyRateSpecial: rateSpecial,
+    normalPay: Math.round(normalPayRaw),
+    specialPay: Math.round(specialPayRaw),
+    rateSegments,
     grossPay: Math.round(grossPay),
     adjustments: adjustmentDetails,
     totalAdjustments: Math.round(totalAdjustments),

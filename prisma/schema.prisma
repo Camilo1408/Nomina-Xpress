@@ -92,8 +92,43 @@ model Employee {
   discountAssignments DiscountAssignment[]
   contestItemResults  ContestItemResult[]
   contestBonuses      ContestBonus[]
+  // RN-22 / RN-23: historial con fecha de vigencia. El cálculo los usa por fecha;
+  // `active` y `hourlyRate*` quedan como caché del estado de hoy.
+  rates            EmployeeRate[]
+  activePeriods    EmployeeActivePeriod[]
 
   @@index([tenantId])
+}
+
+// RN-22. Valor de hora con vigencia: las horas del día D se pagan con la fila de
+// mayor `effectiveFrom` <= D. Un cambio con vigencia X no toca lo anterior a X.
+model EmployeeRate {
+  id                String   @id @default(cuid())
+  tenantId          String
+  employeeId        String
+  employee          Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  effectiveFrom     String
+  hourlyRateNormal  Float
+  hourlyRateSpecial Float
+  createdBy         String?
+  createdAt         DateTime @default(now())
+
+  @@unique([employeeId, effectiveFrom])
+  @@index([tenantId, employeeId])
+}
+
+// RN-23. Periodos en que el empleado estuvo activo. `endDate` es el último día
+// trabajado (inclusive); null = sigue activo.
+model EmployeeActivePeriod {
+  id         String   @id @default(cuid())
+  tenantId   String
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  startDate  String
+  endDate    String?
+  createdAt  DateTime @default(now())
+
+  @@index([tenantId, employeeId])
 }
 
 model TimeEntry {

@@ -102,18 +102,36 @@ export function PayrollPDF({
                 <Text style={[styles.col3, styles.headerText]}>Tarifa/h</Text>
                 <Text style={[styles.col4, styles.headerText]}>Subtotal</Text>
               </View>
-              <View style={styles.tableRow}>
-                <Text style={styles.col1}>Horas normales</Text>
-                <Text style={styles.col2}>{formatHours(emp.normalHours)}</Text>
-                <Text style={styles.col3}>{formatCurrency(emp.hourlyRateNormal)}</Text>
-                <Text style={styles.col4}>{formatCurrency(emp.normalHours * emp.hourlyRateNormal)}</Text>
-              </View>
-              {emp.specialHours > 0 && (
-                <View style={styles.tableRowAlt}>
-                  <Text style={styles.col1}>Horas especiales (Dom/Fest)</Text>
-                  <Text style={styles.col2}>{formatHours(emp.specialHours)}</Text>
-                  <Text style={styles.col3}>{formatCurrency(emp.hourlyRateSpecial)}</Text>
-                  <Text style={styles.col4}>{formatCurrency(emp.specialHours * emp.hourlyRateSpecial)}</Text>
+              {/* RN-22: una fila por tarifa. Con una sola tarifa se ve igual que siempre. */}
+              {emp.rateSegments.map((seg, si) => {
+                const desde = emp.rateSegments.length > 1 && seg.effectiveFrom ? ` (desde ${seg.effectiveFrom})` : "";
+                return (
+                  <View key={seg.effectiveFrom ?? si}>
+                    {(seg.normalHours > 0 || emp.rateSegments.length === 1) && (
+                      <View style={styles.tableRow}>
+                        <Text style={styles.col1}>{`Horas normales${desde}`}</Text>
+                        <Text style={styles.col2}>{formatHours(seg.normalHours)}</Text>
+                        <Text style={styles.col3}>{formatCurrency(seg.hourlyRateNormal)}</Text>
+                        <Text style={styles.col4}>{formatCurrency(seg.normalHours * seg.hourlyRateNormal)}</Text>
+                      </View>
+                    )}
+                    {seg.specialHours > 0 && (
+                      <View style={styles.tableRowAlt}>
+                        <Text style={styles.col1}>{`Horas especiales (Dom/Fest)${desde}`}</Text>
+                        <Text style={styles.col2}>{formatHours(seg.specialHours)}</Text>
+                        <Text style={styles.col3}>{formatCurrency(seg.hourlyRateSpecial)}</Text>
+                        <Text style={styles.col4}>{formatCurrency(seg.specialHours * seg.hourlyRateSpecial)}</Text>
+                      </View>
+                    )}
+                  </View>
+                );
+              })}
+              {emp.rateSegments.length === 0 && (
+                <View style={styles.tableRow}>
+                  <Text style={styles.col1}>Horas normales</Text>
+                  <Text style={styles.col2}>{formatHours(0)}</Text>
+                  <Text style={styles.col3}>{formatCurrency(emp.hourlyRateNormal)}</Text>
+                  <Text style={styles.col4}>{formatCurrency(0)}</Text>
                 </View>
               )}
               {emp.adjustments.map((adj, i) => (

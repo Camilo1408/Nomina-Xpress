@@ -46,6 +46,7 @@ vi.mock("@/lib/db", () => ({
     payAdjustment: { findMany: vi.fn() },
     tipDistribution: { findMany: vi.fn() },
     contestBonusPayment: { findMany: vi.fn() },
+    employeeRate: { findMany: vi.fn() },
     bonus: { findMany: vi.fn() },
     discount: { findMany: vi.fn() },
   },
@@ -142,6 +143,7 @@ beforeEach(() => {
   // informativo de por medio solo añadiría ruido. Su exclusión del total tiene
   // pruebas propias en scripts/verificar-concursos-e2e.mjs.
   (prisma.contestBonusPayment.findMany as ReturnType<typeof vi.fn>).mockResolvedValue([]);
+  (prisma.employeeRate.findMany as ReturnType<typeof vi.fn>).mockResolvedValue([]);
   (prisma.bonus.findMany as ReturnType<typeof vi.fn>).mockResolvedValue(BONUSES);
   (prisma.discount.findMany as ReturnType<typeof vi.fn>).mockResolvedValue(DISCOUNTS);
 });
@@ -313,6 +315,7 @@ describe("aislamiento de datos", () => {
       (prisma.tipDistribution.findMany as ReturnType<typeof vi.fn>).mock.calls[0][0],
       (prisma.bonus.findMany as ReturnType<typeof vi.fn>).mock.calls[0][0],
       (prisma.discount.findMany as ReturnType<typeof vi.fn>).mock.calls[0][0],
+      (prisma.employeeRate.findMany as ReturnType<typeof vi.fn>).mock.calls[0][0],
     ];
     for (const call of calls) {
       expect(call.where.tenantId).toBe("t1");
@@ -322,7 +325,9 @@ describe("aislamiento de datos", () => {
   it("el reporte en pantalla no filtra por empleado si no se pide uno", async () => {
     await screenReport();
     const where = (prisma.employee.findMany as ReturnType<typeof vi.fn>).mock.calls[0][0].where;
-    expect(where.active).toBe(true);
+    // RN-23: quien estuvo activo en el periodo, no solo los activos de hoy.
+    expect(where.active).toBeUndefined();
+    expect(where.OR).toBeDefined();
     expect(where.id).toBeUndefined();
   });
 });

@@ -6,7 +6,10 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Pencil, UserX, UserCheck, Trash2 } from "lucide-react";
+import { todayColombia } from "@/lib/utils";
 
 export function EmployeeActions({
   employeeId,
@@ -23,19 +26,36 @@ export function EmployeeActions({
 }) {
   const router = useRouter();
   const [dialog, setDialog] = useState<"deactivate" | "reactivate" | "delete" | null>(null);
+  // RN-23: último día trabajado al desactivar / primer día al reactivar (por defecto hoy).
+  const [statusDate, setStatusDate] = useState(todayColombia());
+
+  function openStatusDialog(kind: "deactivate" | "reactivate") {
+    setStatusDate(todayColombia());
+    setDialog(kind);
+  }
+
+  async function errorText(res: Response, fallback: string) {
+    const data = (await res.json().catch(() => ({}))) as { error?: unknown };
+    return typeof data.error === "string" ? data.error : fallback;
+  }
 
   async function handleDeactivate() {
     setDialog(null);
     const res = await fetch(`/api/admin/employees/${employeeId}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ active: false }),
+      body: JSON.stringify({ active: false, deactivationDate: statusDate }),
     });
     if (res.ok) {
-      toast.success("Personal desactivado");
+      const { removedShifts } = (await res.json()) as { removedShifts?: number };
+      toast.success(
+        removedShifts
+          ? `Personal desactivado. Se quitaron ${removedShifts} turno(s) del horario después del ${statusDate}.`
+          : "Personal desactivado"
+      );
       router.refresh();
     } else {
-      toast.error("Error al desactivar");
+      toast.error(await errorText(res, "Error al desactivar"));
     }
   }
 
@@ -44,15 +64,27 @@ export function EmployeeActions({
     const res = await fetch(`/api/admin/employees/${employeeId}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ active: true }),
+      body: JSON.stringify({ active: true, reactivationDate: statusDate }),
     });
     if (res.ok) {
       toast.success("Personal reactivado");
       router.refresh();
     } else {
-      toast.error("Error al reactivar");
+      toast.error(await errorText(res, "Error al reactivar"));
     }
   }
+
+  const dateField = (label: string) => (
+    <div className="space-y-1.5 pt-2">
+      <Label htmlFor={`status-date-${employeeId}`}>{label}</Label>
+      <Input
+        id={`status-date-${employeeId}`}
+        type="date"
+        value={statusDate}
+        onChange={(e) => setStatusDate(e.target.value)}
+      />
+    </div>
+  );
 
   async function handleDelete() {
     setDialog(null);
@@ -80,7 +112,7 @@ export function EmployeeActions({
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => setDialog("deactivate")}
+            onClick={() => openStatusDialog("deactivate")}
             className="h-8 w-8 p-0 text-[#7A6358] hover:text-[#C27A1A]"
             title="Desactivar"
           >
@@ -90,7 +122,7 @@ export function EmployeeActions({
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => setDialog("reactivate")}
+            onClick={() => openStatusDialog("reactivate")}
             className="h-8 w-8 p-0 text-[#7A6358] hover:text-[#3A7D44]"
             title="Reactivar"
           >
@@ -114,22 +146,24 @@ export function EmployeeActions({
       <ConfirmDialog
         open={dialog === "deactivate"}
         title="Desactivar empleado"
-        description="El empleado quedará inactivo y no aparecerá en los registros activos. Puedes reactivarlo en cualquier momento."
+        description="Seguirá apareciendo en los reportes, horarios y propinas hasta su último día trabajado, con lo que se le debe hasta esa fecha. Desde el día siguiente ya no aparece. Sus turnos del horario posteriores a esa fecha se quitan."
+        details={dateField("Último día trabajado")}
         confirmLabel="Desactivar"
         cancelLabel="Cancelar"
         variant="warning"
-        onConfirm={handleDeactivate}
+        onConfirm={() => statusDate && handleDeactivate()}
         onCancel={() => setDialog(null)}
       />
 
       <ConfirmDialog
         open={dialog === "reactivate"}
         title="Reactivar empleado"
-        description="El empleado volverá a estar activo y podrá registrar horas nuevamente."
+        description="Volverá a estar activo desde la fecha indicada. Las quincenas en que estuvo inactivo no cambian."
+        details={dateField("Activo desde")}
         confirmLabel="Reactivar"
         cancelLabel="Cancelar"
         variant="success"
-        onConfirm={handleReactivate}
+        onConfirm={() => statusDate && handleReactivate()}
         onCancel={() => setDialog(null)}
       />
 

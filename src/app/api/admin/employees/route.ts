@@ -9,6 +9,7 @@ import { grantAboveResponse, loadDelegationContext, permissionsOf, ungrantable }
 import { PERMISSIONS } from "@/lib/permission-keys";
 import { newPasswordSchema } from "@/lib/password-policy";
 import { forbidden, readJsonBody, unauthorized } from "@/lib/api-response";
+import { todayColombia } from "@/lib/utils";
 
 const createSchema = z.object({
   name: z.string().min(2),
@@ -18,6 +19,8 @@ const createSchema = z.object({
   hourlyRateSpecial: z.number().positive().default(11400),
   tipPercent: z.number().min(0).max(100).default(100),
   payType: z.enum(["PAYROLL", "SHIFT"]).default("PAYROLL"),
+  /** RN-23: fecha de ingreso (por defecto hoy). No se aceptan horas anteriores. */
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida (AAAA-MM-DD)").optional(),
   accessRole: z.enum(["NONE", "EMPLOYEE", "ADMIN"]).default("NONE"),
   username: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(3).optional()),
   password: z.preprocess((v) => (v === "" ? undefined : v), newPasswordSchema.optional()),
@@ -55,7 +58,8 @@ export async function POST(req: Request) {
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   }
-  const { accessRole, username, password, ...empData } = parsed.data;
+  const { accessRole, username, password, startDate: startDateInput, ...empData } = parsed.data;
+  const startDate = startDateInput ?? todayColombia();
 
   // RN-20: no se crea un acceso con más permisos que los de quien lo crea.
   if (accessRole !== "NONE") {
@@ -80,6 +84,20 @@ export async function POST(req: Request) {
     employee = await prisma.$transaction(async (tx) => {
       const created = await tx.employee.create({
         data: { ...empData, tenantId: session.user.tenantId },
+      });
+      // RN-22 / RN-23: el historial empieza el día de ingreso.
+      await tx.employeeActivePeriod.create({
+        data: { tenantId: session.user.tenantId, employeeId: created.id, startDate, endDate: null },
+      });
+      await tx.employeeRate.create({
+        data: {
+          tenantId: session.user.tenantId,
+          employeeId: created.id,
+          effectiveFrom: startDate,
+          hourlyRateNormal: empData.hourlyRateNormal,
+          hourlyRateSpecial: empData.hourlyRateSpecial,
+          createdBy: session.user.id,
+        },
       });
       if (withAccess && passwordHash) {
         await tx.user.create({
@@ -111,7 +129,7 @@ export async function POST(req: Request) {
     description: `Creó el empleado "${employee.name}"${
       accessRole !== "NONE" && username ? ` con acceso ${accessRole} (@${username})` : ""
     }`,
-    after: { ...empData, accessRole },
+    after: { ...empData, startDate, accessRole },
   });
 
   return NextResponse.json(employee, { status: 201 });

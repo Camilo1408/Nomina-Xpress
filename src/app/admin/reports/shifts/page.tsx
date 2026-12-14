@@ -7,11 +7,14 @@ export default async function ReportsShiftsPage() {
   const { session, permissions } = await requirePagePermission(PERMISSIONS.PAYROLL_VIEW);
   const tenantId = session.user.tenantId;
 
-  const employees = await prisma.employee.findMany({
-    where: { tenantId, active: true, payType: "SHIFT" },
-    select: { id: true, name: true },
-    orderBy: { name: "asc" },
-  });
+  // RN-23: también los inactivos, para consultar las quincenas en que trabajaron.
+  const employees = (
+    await prisma.employee.findMany({
+      where: { tenantId, payType: "SHIFT" },
+      select: { id: true, name: true, active: true },
+      orderBy: [{ active: "desc" }, { name: "asc" }],
+    })
+  ).map((e) => ({ id: e.id, name: e.active ? e.name : `${e.name} (inactivo)` }));
 
   return (
     <div className="space-y-6">

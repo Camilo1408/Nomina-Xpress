@@ -1,4 +1,6 @@
 import { prisma } from "@/lib/db";
+import { recentlyActiveWhere } from "@/lib/employee-history";
+import { todayColombia } from "@/lib/utils";
 import { notFound } from "next/navigation";
 import { TimeEntryForm } from "@/components/admin/time-entries/TimeEntryForm";
 import { requirePagePermission } from "@/lib/require-permission";
@@ -17,7 +19,7 @@ export default async function EditTimeEntryPage({
       where: { id, tenantId: session.user.tenantId },
     }),
     prisma.employee.findMany({
-      where: { tenantId: session.user.tenantId, active: true },
+      where: { tenantId: session.user.tenantId, ...recentlyActiveWhere(todayColombia()) },
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
