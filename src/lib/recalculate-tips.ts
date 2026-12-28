@@ -4,7 +4,7 @@ import { calculateHours } from "@/lib/payroll";
 import { resolveContestDeductionsForDate } from "@/lib/contest-service";
 import type { Prisma } from "@/generated/prisma";
 import { serialTransaction } from "@/lib/serial-transaction";
-import { isActiveOn } from "@/lib/employee-history";
+import { isActiveOn, tipPercentForDate } from "@/lib/employee-history";
 
 /**
  * Horas efectivas por empleado activo en un día, sumando ambos turnos.
@@ -32,6 +32,7 @@ export async function collectEmployeeHoursForDate(
           tipPercent: true,
           active: true,
           activePeriods: { select: { startDate: true, endDate: true } },
+          tipPercents: { select: { effectiveFrom: true, tipPercent: true } },
         },
       },
     },
@@ -39,7 +40,7 @@ export async function collectEmployeeHoursForDate(
 
   const hoursMap = new Map<
     string,
-    { employee: { id: string; name: string; tipPercent: number }; hours: number }
+    { employee: (typeof timeEntries)[number]["employee"]; hours: number }
   >();
 
   for (const te of timeEntries) {
@@ -55,7 +56,8 @@ export async function collectEmployeeHoursForDate(
     id: v.employee.id,
     name: v.employee.name,
     hoursWorked: Math.round(v.hours * 100) / 100,
-    tipPercent: Number(v.employee.tipPercent),
+    // RN-25: el porcentaje vigente ESE día, no el de hoy.
+    tipPercent: tipPercentForDate(v.employee.tipPercents, date, v.employee.tipPercent),
   }));
 }
 
@@ -178,10 +180,45 @@ export async function recalculateTipForDate(
 
   // Leer las horas y guardar el reparto en la misma transacción: si no, un recálculo que
   // empezó antes puede borrar del reparto a quien otro registro acaba de sumar.
-  await serialTransaction(tenantId, async (tx) => {
-    const tipEntry = await tx.tipEntry.findUnique({ where });
-    if (!tipEntry) return;
-    const { calc } = await computeTipsForDate(tenantId, date, tipEntry.totalAmount, tx);
-    await persistTipCalculation(tx, { tenantId, tipEntryId: tipEntry.id, date, calc, reason });
+  await serialTransaction(tenantId, (tx) => recalculateTipInTx(tx, tenantId, date, reason));
+}
+
+/** Igual que `recalculateTipForDate`, dentro de una transacción ya abierta. */
+export async function recalculateTipInTx(
+  tx: Prisma.TransactionClient,
+  tenantId: string,
+  date: string,
+  reason = "Recálculo de propinas"
+): Promise<void> {
+  const tipEntry = await tx.tipEntry.findUnique({ where: { tenantId_date: { tenantId, date } } });
+  if (!tipEntry) return;
+  const { calc } = await computeTipsForDate(tenantId, date, tipEntry.totalAmount, tx);
+  await persistTipCalculation(tx, { tenantId, tipEntryId: tipEntry.id, date, calc, reason });
+}
+
+/**
+ * RN-25: días con propinas repartidas al empleado que cambiarían si un porcentaje nuevo
+ * rigiera desde `from`: hasta el siguiente cambio ya registrado, si lo hay.
+ */
+export async function tipDatesAffected(
+  tenantId: string,
+  employeeId: string,
+  from: string,
+  db: Prisma.TransactionClient = prisma
+): Promise<string[]> {
+  const next = await db.employeeTipPercent.findFirst({
+    where: { tenantId, employeeId, effectiveFrom: { gt: from } },
+    orderBy: { effectiveFrom: "asc" },
+    select: { effectiveFrom: true },
   });
+  const entries = await db.tipEntry.findMany({
+    where: {
+      tenantId,
+      date: { gte: from, ...(next ? { lt: next.effectiveFrom } : {}) },
+      distributions: { some: { employeeId } },
+    },
+    select: { date: true },
+    orderBy: { date: "asc" },
+  });
+  return entries.map((e) => e.date);
 }

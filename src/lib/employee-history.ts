@@ -136,6 +136,19 @@ export function rateForDate(
   };
 }
 
+export interface TipPercentLike {
+  effectiveFrom: string;
+  tipPercent: number;
+}
+
+/** RN-25: porcentaje de propinas vigente el día `date` (mismo criterio que la tarifa). */
+export function tipPercentForDate(history: TipPercentLike[], date: string, fallback: number): number {
+  if (history.length === 0) return Number(fallback);
+  const sorted = [...history].sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
+  const inForce = sorted.filter((h) => h.effectiveFrom <= date).at(-1) ?? sorted[0];
+  return Number(inForce.tipPercent);
+}
+
 export type PlanResult<T> = ({ ok: true } & T) | { ok: false; error: string };
 
 /**
