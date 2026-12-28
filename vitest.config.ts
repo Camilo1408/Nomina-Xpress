@@ -19,14 +19,13 @@ export default defineConfig({
       include: ["src/lib/**", "src/app/api/**"],
       exclude: ["**/__tests__/**", "src/test/**"],
       reporter: ["text-summary", "json-summary"],
-      // Umbral de no retroceso. Medido el 10/11/2026: 75,9 % en total, 83,2 % en src/lib
-      // y 70,0 % en las rutas (el 09/11 eran 40,4 %, 64,5 % y 21,9 %). El Plan de Calidad
-      // pide 60 % en el primer sprint, 70 % en el segundo y 80 % en src/lib en el tercero.
+      // Umbral de no retroceso (M-01). Medido el 27/12/2026: 95,4 % en total, 94,9 % en
+      // src/lib y 95,9 % en las rutas (en noviembre eran 75,9 %, 83,2 % y 70,0 %).
       // Estos números se suben cada vez que la cobertura suba, nunca se bajan.
       thresholds: {
-        lines: 75,
-        "src/lib/**": { lines: 82 },
-        "src/app/api/**": { lines: 69 },
+        lines: 95,
+        "src/lib/**": { lines: 94 },
+        "src/app/api/**": { lines: 95 },
       },
     },
   },
