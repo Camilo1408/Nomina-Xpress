@@ -4,9 +4,10 @@
 useDefault = true
 
 [[allowlists]]
-description = "Marcadores de ejemplo y contraseña de una prueba"
+description = "Marcadores de ejemplo y contraseñas inventadas de las pruebas"
 regexTarget = "secret"
 regexes = [
   '''^cambia_esto_por_un_secreto_de_32_chars$''',
   '''^clave-segura-10$''',
+  '''^Otra-clave-2026$''',
 ]
