@@ -9,6 +9,9 @@ const MODULOS = {
   historial: ["src/lib/employee-history.ts"],
   permisos: ["src/lib/get-permissions.ts", "src/lib/delegation.ts", "src/lib/session-guard.ts"],
 };
+// Puntuación mínima por módulo: algo menos que lo medido el 27/12/2026. Los mutantes que quedan
+// vivos no cambian un pago ni un permiso (traen columnas de más, ordenan lo ya ordenado).
+const MINIMO = { nomina: 0, propinas: 92, historial: 97, permisos: 96 };
 const modulo = process.env.MODULO;
 if (modulo && !MODULOS[modulo]) throw new Error(`MODULO debe ser uno de: ${Object.keys(MODULOS).join(", ")}`);
 
@@ -26,5 +29,6 @@ export default {
   clearTextReporter: { allowColor: false, logTests: false, reportTests: false },
   htmlReporter: { fileName: `reports/mutation/${modulo ?? "todo"}.html` },
   jsonReporter: { fileName: `reports/mutation/${modulo ?? "todo"}.json` },
+  thresholds: { high: 95, low: 90, break: modulo ? MINIMO[modulo] : null },
   timeoutMS: 20_000,
 };
