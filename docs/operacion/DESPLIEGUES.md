@@ -63,7 +63,8 @@ Convención para flags futuros: `NEXT_PUBLIC_FEATURE_*` (cliente) / sin prefijo
 
 - **Bloqueado por intentos fallidos u olvidó la clave:** PROPRIETARY o SUPERADMIN, en
   *Usuarios del portal* → menú del usuario → *Desbloquear inicio de sesión* o
-  *Restablecer contraseña* (restablecer también desbloquea).
+  *Restablecer contraseña* (restablecer también desbloquea). *Desbloquear* libera además las
+  IP bloqueadas desde las que falló esa persona; restablecer la contraseña, no.
 - **El PROPRIETARY olvidó su clave** (nadie puede editarlo desde la UI): con las
   credenciales de la BD del cliente,
   ```bash

@@ -319,8 +319,9 @@ propinas** de los días del concurso, no del restaurante.
 2. **Activar**. Los días ya registrados del rango se recalculan; antes de confirmar ves el
    efecto día por día.
 3. Al terminar, **Finalizar y congelar**: el premio ya no cambia.
-4. En cada ítem, **Resultados**: escribe el resultado de cada persona, pulsa **Guardar
-   resultados** y luego adjudica el premio.
+4. En cada ítem, **Resultados**: escribe el resultado de cada persona y pulsa **Guardar y
+   adjudicar**. Quien se retiró con un resultado guardado sigue en la lista, marcado como
+   «retirado».
 
 - **Empate:** si dos o más personas quedan en el primer puesto de un ítem de ganador único, el
   sistema te pide elegir quién recibe el premio. Solo se puede elegir entre los empatados.
