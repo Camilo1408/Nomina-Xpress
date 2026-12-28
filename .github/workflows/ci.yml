@@ -55,6 +55,9 @@ jobs:
       - name: Pruebas con cobertura (Vitest)
         run: npm run test:coverage
 
+      - name: Guardado y retención de backups
+        run: node scripts/test-backup-storage.mjs
+
       - name: Build de producción
         run: npm run build
 

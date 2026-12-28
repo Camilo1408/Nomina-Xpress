@@ -268,7 +268,8 @@ Plantilla en `.env.example`. Variables (ver también la matriz por cliente en
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | prod | Web Push. |
 | `NEXT_PUBLIC_INVENTARIO_APP_URL` | opcional | Feature flag del inventario (vacío/ausente = OFF). |
 | `AUTH_COOKIE_DOMAIN` | opcional (prod) | Dominio de la cookie de sesión compartida con el inventario (p. ej. `.cucinadeifiori.com`). Sin definir = cookie host-only por defecto. Ver §5.3. |
-| `BACKUP_GPG_PASSPHRASE` | GitHub Actions | Cifra los backups semanales (secret del repo, no de Vercel). |
+| `BACKUP_GPG_PASSPHRASE` | GitHub Actions | Cifra los backups diarios (secret del repo, no de Vercel). |
+| `BACKUP_REPO_KEY` | GitHub Actions | Llave de despliegue que solo escribe en el repositorio privado `Nomina-Xpress-Backups`. |
 | `DB_TARGETS` | GitHub Actions | JSON array `[{name,url,token}]` con la BD de cada cliente; fuente de verdad de `backup-db.yml`. Ver [BACKUP.md](../operacion/BACKUP.md). |
 | `NOMINA_SYNC_SECRET` | prod (con inventario) | Secreto compartido del webhook `/api/inventory-permissions/sync`. |
 | `NX_PASSWORD_<USUARIO>` | solo terminal | Clave de cada usuario que crean o reinician los scripts operativos; si falta, se genera al azar. |
@@ -691,12 +692,13 @@ Ver [DESPLIEGUES.md](../operacion/DESPLIEGUES.md) (fuente de verdad). Resumen:
   si falla.
 - **Alta de cliente:** crear BD Turso + `prisma db push`, seed, rama puntero, proyecto
   Vercel con sus env vars.
-- **Backups per-cliente:** workflow semanal (domingos 03:00 UTC) que recorre el secret
-  `DB_TARGETS`, vuelca cada BD, la cifra con **GPG/AES-256** y la archiva con retención de
-  **180 días**. Si el backup falla, el workflow **abre un issue de GitHub** como alerta.
+- **Backups per-cliente:** workflow diario (08:00 UTC, 3:00 a. m. en Colombia) que recorre el
+  secret `DB_TARGETS`, vuelca cada BD, prueba que se restaura, la cifra con **GPG/AES-256** y la
+  guarda en el repositorio privado `Nomina-Xpress-Backups`: 90 días de copias y la primera de cada
+  mes por 12 meses. Si el backup falla, el workflow **abre un issue de GitHub** como alerta.
   Ver [BACKUP.md](../operacion/BACKUP.md).
 - **Migraciones por cliente:** workflow manual `migrate-db.yml`, un script y un cliente a la vez, con ensayo
-  en una copia y aprobación (ver `docs/operacion/DESPLIEGUES.md`).
+  en una copia, aprobación y respaldo previo (ver `docs/operacion/DESPLIEGUES.md`).
 - **Cookie compartida con inventario:** si el cliente integra Inventory Xpress, definir
   `AUTH_COOKIE_DOMAIN` en **ambos** proyectos con el mismo valor y el mismo
   `NEXTAUTH_SECRET` (§5.3).

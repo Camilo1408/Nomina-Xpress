@@ -109,12 +109,15 @@ los necesita: primero en el demo y luego en cada cliente que se vaya a promover.
 3. Corre primero en modo `simular`. Copia la base a una temporal, corre el script dos
    veces, revisa la integridad y dice qué tablas o columnas cambian. No escribe en el cliente.
 4. Si el resultado es el esperado, repite en modo `aplicar`. Ensaya otra vez, espera tu
-   aprobación, escribe en la base y comprueba que quedó igual que el ensayo.
+   aprobación, guarda un respaldo probado y cifrado en el repositorio privado
+   (`antes-de-migrar/...`), escribe en la base y comprueba que quedó igual que el ensayo.
+   Si el respaldo no queda guardado, no migra.
 
 Configuración, una sola vez: **Settings → Environments → New environment**, nombre
 `migraciones`, marcar **Required reviewers**, agregarte y guardar. Deja sin marcar *Prevent
 self-review* si eres la única persona que aprueba. Sin ese revisor, `aplicar` se niega a
-correr. Usa el secret `DB_TARGETS`, el mismo del backup.
+correr. Usa los mismos secrets del backup (`DB_TARGETS`, `BACKUP_GPG_PASSPHRASE` y
+`BACKUP_REPO_KEY`).
 
 El registro del workflow es público. Solo muestra el nombre del cliente que escribiste, las
 tablas que cambian y sus conteos.
@@ -150,4 +153,4 @@ lo detectan y lo omiten.
 
 ## Backups de BD
 
-Ver [BACKUP.md](BACKUP.md) (dump Turso cifrado con GPG, workflow semanal + restauración).
+Ver [BACKUP.md](BACKUP.md) (dump Turso cifrado con GPG, workflow diario a un repositorio privado + restauración).
