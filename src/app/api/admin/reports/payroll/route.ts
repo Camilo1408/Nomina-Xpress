@@ -2,7 +2,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { calculatePayroll } from "@/lib/payroll";
-import { activeInRangeWhere } from "@/lib/employee-history";
+import { fixedItemRefs, inPayrollReportWhere } from "@/lib/employee-history";
 import { resolveBonusesForEmployees } from "@/lib/bonus-service";
 import { resolveDiscountsForEmployees } from "@/lib/discount-service";
 import { clampFinalPay } from "@/lib/discounts";
@@ -32,15 +32,17 @@ export async function GET(req: Request) {
   const employees = await prisma.employee.findMany({
     where: {
       tenantId,
-      // RN-23: quien estuvo activo algún día del periodo, aunque hoy esté inactivo.
-      ...activeInRangeWhere(from, to),
+      // RN-23: quien estuvo activo algún día del periodo, aunque hoy esté inactivo, o tiene
+      // un ajuste en él.
+      ...inPayrollReportWhere(from, to),
       ...(payType ? { payType } : {}),
       ...(employeeId ? { id: employeeId } : {}),
     },
+    include: { activePeriods: true },
   });
 
-  // Bonos y descuentos aplicables a los empleados del reporte para este período (quincena)
-  const empRefs = employees.map((e) => ({ id: e.id, payType: e.payType }));
+  // Bonos y descuentos fijos de este período (quincena)
+  const empRefs = fixedItemRefs(employees, from, to);
   const [bonusMap, discountMap] = await Promise.all([
     resolveBonusesForEmployees(tenantId, from, to, empRefs),
     resolveDiscountsForEmployees(tenantId, from, to, empRefs),

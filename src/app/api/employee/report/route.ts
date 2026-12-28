@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { calculatePayroll } from "@/lib/payroll";
 import { resolveBonusesForEmployees } from "@/lib/bonus-service";
 import { resolveDiscountsForEmployees } from "@/lib/discount-service";
+import { fixedItemRefs } from "@/lib/employee-history";
 import { clampFinalPay } from "@/lib/discounts";
 import { forbidden, unauthorized } from "@/lib/api-response";
 
@@ -28,6 +29,7 @@ export async function GET(req: Request) {
   const tenantId = session.user.tenantId;
   const employee = await prisma.employee.findFirst({
     where: { id: employeeId, tenantId },
+    include: { activePeriods: true },
   });
 
   if (!employee) return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -55,7 +57,7 @@ export async function GET(req: Request) {
   }));
 
   // Bonos y descuentos aplicados a este empleado en el período (quincena)
-  const empRef = [{ id: employee.id, payType: employee.payType }];
+  const empRef = fixedItemRefs([employee], from, to);
   const [bonusMap, discountMap] = await Promise.all([
     resolveBonusesForEmployees(tenantId, from, to, empRef),
     resolveDiscountsForEmployees(tenantId, from, to, empRef),
