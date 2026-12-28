@@ -59,12 +59,12 @@ jobs:
           echo "Backups cifrados generados:"
           ls -la backups/
 
-      - name: Subir artefacto cifrado (retención 180 días = ~6 meses)
+      - name: Subir artefacto cifrado (en un repositorio público dura 90 días)
         uses: actions/upload-artifact@v4
         with:
           name: turso-backups-${{ github.run_id }}
           path: backups/*.gpg
-          retention-days: 180
+          retention-days: 90
           if-no-files-found: error
 
   notify-failure:
