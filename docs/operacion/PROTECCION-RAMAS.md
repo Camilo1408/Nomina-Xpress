@@ -2,10 +2,14 @@
 
 Lo aplica el propietario con su cuenta de GitHub. Requiere `gh` con sesión iniciada.
 
-## Estado comprobado el 27/12/2026
+## Estado comprobado el 28/12/2026
 
-- `main` exige solo «Tipos, lint, pruebas y build». Un PR puede integrarse con los otros jobs en rojo.
-- `client/cucina-fiori`, que despliega a producción, no tiene protección: admite `push --force` y borrado.
+- `main` y `client/cucina-fiori` exigen los cuatro jobs: «Tipos, lint, pruebas y build», «E2E (Playwright)»,
+  «Integración con Inventory» y «Secretos (gitleaks)». La regla alcanza también a los administradores.
+- Ninguna de las dos admite `push --force` ni borrado.
+
+Los comandos siguientes son los que dejan ese estado. Sirven para restablecerlo o para proteger la
+rama de un cliente nuevo (sección 2, cambiando el nombre de la rama).
 
 ## 1. Exigir los cuatro jobs en `main`
 
