@@ -20,7 +20,8 @@ interface ConfirmDialogProps {
   confirmLabel?: string;
   cancelLabel?: string;
   variant?: "danger" | "warning" | "success";
-  onConfirm: () => void;
+  /** Sin esta función el diálogo solo informa: no ofrece continuar. */
+  onConfirm?: () => void;
   onCancel: () => void;
 }
 
@@ -70,14 +71,16 @@ export function ConfirmDialog({
           >
             {cancelLabel}
           </Button>
-          <Button
-            size="sm"
-            onClick={onConfirm}
-            className="text-white"
-            style={{ backgroundColor: colors.btn }}
-          >
-            {confirmLabel}
-          </Button>
+          {onConfirm && (
+            <Button
+              size="sm"
+              onClick={onConfirm}
+              className="text-white"
+              style={{ backgroundColor: colors.btn }}
+            >
+              {confirmLabel}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
