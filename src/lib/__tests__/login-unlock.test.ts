@@ -29,13 +29,18 @@ beforeEach(() => {
     { key: "u:maria_x|ip:1.1.1.1", lockedUntil: LATER },
     { key: "u:mariaxip", lockedUntil: null },
     { key: "u:pedro|ip:3.3.3.3", lockedUntil: new Date("2026-11-06T11:00:00Z") },
-    // Bloqueo solo por IP: no pertenece a ningún usuario.
+    // Bloqueo de la IP entera: maria y maria_x fallaron desde ella.
     { key: "ip:1.1.1.1", lockedUntil: LATER },
+    { key: "ip:9.9.9.9", lockedUntil: LATER },
   ];
   findMany.mockImplementation(async ({ where }: { where: Record<string, unknown> }) => {
-    if ("lockedUntil" in where) {
-      const gt = (where.lockedUntil as { gt: Date }).gt;
-      return rows.filter((r) => r.lockedUntil && r.lockedUntil > gt);
+    if ("OR" in where) {
+      const [{ lockedUntil }] = where.OR as [{ lockedUntil: { gt: Date } }];
+      return rows.filter((r) => (r.lockedUntil && r.lockedUntil > lockedUntil.gt) || r.key.includes("|ip:"));
+    }
+    if ("in" in (where.key as object)) {
+      const keys = (where.key as { in: string[] }).in;
+      return rows.filter((r) => keys.includes(r.key));
     }
     // Simula un LIKE de SQLite sin escapar: "_" vale por cualquier carácter.
     const prefix = (where.key as { startsWith: string }).startsWith;
@@ -50,30 +55,54 @@ beforeEach(() => {
 });
 
 describe("[CP-45] unlockLogin", () => {
-  it("borra el contador del usuario y los de todas sus IPs, y nada más", async () => {
-    expect(await unlockLogin("Maria")).toBe(3);
+  it("borra el contador del usuario y desbloquea las IP desde las que falló, y nada más", async () => {
+    expect(await unlockLogin("Maria")).toEqual({ cleared: 4, ips: ["1.1.1.1"] });
     expect(rows.map((r) => r.key)).toEqual([
       "u:maria_x|ip:1.1.1.1",
       "u:mariaxip",
       "u:pedro|ip:3.3.3.3",
-      "ip:1.1.1.1",
+      "ip:9.9.9.9",
     ]);
   });
 
+  it("[NEG] una IP desconocida («?») no se confunde con una IP", async () => {
+    rows = [{ key: "u:maria|ip:?", lockedUntil: LATER }, { key: "ip:1.1.1.1", lockedUntil: LATER }];
+    expect(await unlockLogin("maria")).toEqual({ cleared: 1, ips: [] });
+    expect(rows.map((r) => r.key)).toEqual(["ip:1.1.1.1"]);
+  });
+
   it("[NEG] un usuario sin contadores no borra nada", async () => {
-    expect(await unlockLogin("nadie")).toBe(0);
+    expect(await unlockLogin("nadie")).toEqual({ cleared: 0, ips: [] });
     expect(deleteMany).not.toHaveBeenCalled();
   });
 });
 
 describe("[CP-45] lockedUsernames", () => {
-  it("devuelve los usuarios con un bloqueo vigente (por usuario o por usuario+IP); ignora los bloqueos solo por IP", async () => {
+  it("devuelve los usuarios con un bloqueo vigente, por usuario o por usuario+IP", async () => {
     const set = await lockedUsernames(NOW);
     expect([...set].sort()).toEqual(["maria", "maria_x"]);
+  });
+
+  it("incluye a quien falló desde una IP bloqueada, aunque su usuario no lo esté", async () => {
+    rows = [
+      { key: "u:ana|ip:1.1.1.1", lockedUntil: null },
+      { key: "u:luis|ip:2.2.2.2", lockedUntil: null },
+      { key: "ip:1.1.1.1", lockedUntil: LATER },
+      { key: "ip:2.2.2.2", lockedUntil: new Date("2026-11-06T11:00:00Z") },
+    ];
+    expect([...(await lockedUsernames(NOW))]).toEqual(["ana"]);
   });
 });
 
 describe("[CP-45] clearLoginLock", () => {
+  it("cambiar la contraseña borra los contadores del usuario, pero no desbloquea la IP", async () => {
+    // Si lo hiciera, quien tenga una cuenta propia reiniciaría el límite por IP a voluntad.
+    await clearLoginLock("maria");
+    expect(rows.map((r) => r.key)).toEqual([
+      "u:maria_x|ip:1.1.1.1", "u:mariaxip", "u:pedro|ip:3.3.3.3", "ip:1.1.1.1", "ip:9.9.9.9",
+    ]);
+  });
+
   it("desbloquea sin lanzar aunque la tabla no exista", async () => {
     findMany.mockRejectedValueOnce(new Error("no such table: LoginThrottle"));
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
