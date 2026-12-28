@@ -112,7 +112,7 @@ export function PayrollPDF({
                         <Text style={styles.col1}>{`Horas normales${desde}`}</Text>
                         <Text style={styles.col2}>{formatHours(seg.normalHours)}</Text>
                         <Text style={styles.col3}>{formatCurrency(seg.hourlyRateNormal)}</Text>
-                        <Text style={styles.col4}>{formatCurrency(seg.normalHours * seg.hourlyRateNormal)}</Text>
+                        <Text style={styles.col4}>{formatCurrency(seg.normalPay)}</Text>
                       </View>
                     )}
                     {seg.specialHours > 0 && (
@@ -120,7 +120,7 @@ export function PayrollPDF({
                         <Text style={styles.col1}>{`Horas especiales (Dom/Fest)${desde}`}</Text>
                         <Text style={styles.col2}>{formatHours(seg.specialHours)}</Text>
                         <Text style={styles.col3}>{formatCurrency(seg.hourlyRateSpecial)}</Text>
-                        <Text style={styles.col4}>{formatCurrency(seg.specialHours * seg.hourlyRateSpecial)}</Text>
+                        <Text style={styles.col4}>{formatCurrency(seg.specialPay)}</Text>
                       </View>
                     )}
                   </View>

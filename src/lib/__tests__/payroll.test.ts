@@ -260,8 +260,8 @@ describe("calculatePayroll con historial de valor de hora (RN-22)", () => {
     expect(r.normalPay).toBe(24_000 + 28_000);
     expect(r.specialPay).toBe(48_000 + 56_000);
     expect(r.rateSegments).toEqual([
-      { effectiveFrom: "2000-01-01", hourlyRateNormal: 6000, hourlyRateSpecial: 12000, normalHours: 4, specialHours: 4, pay: 72_000 },
-      { effectiveFrom: "2026-05-08", hourlyRateNormal: 7000, hourlyRateSpecial: 14000, normalHours: 4, specialHours: 4, pay: 84_000 },
+      { effectiveFrom: "2000-01-01", hourlyRateNormal: 6000, hourlyRateSpecial: 12000, normalHours: 4, specialHours: 4, normalPay: 24_000, specialPay: 48_000 },
+      { effectiveFrom: "2026-05-08", hourlyRateNormal: 7000, hourlyRateSpecial: 14000, normalHours: 4, specialHours: 4, normalPay: 28_000, specialPay: 56_000 },
     ]);
     // La tarifa "de la quincena" que se muestra es la última aplicada.
     expect(r.hourlyRateNormal).toBe(7000);
@@ -272,6 +272,13 @@ describe("calculatePayroll con historial de valor de hora (RN-22)", () => {
     expect(r.rateSegments).toHaveLength(1);
     expect(r.grossPay).toBe(r.normalHours * r.hourlyRateNormal);
     expect(r.hourlyRateNormal).toBe(6000);
+  });
+
+  it("[CP-53] 20 minutos a $9.000 son $3.000 también en la línea del desglose", () => {
+    // Antes el PDF multiplicaba las horas ya redondeadas (0,33 h) y escribía $2.970.
+    const r = calculatePayroll(emp, [{ ...dia("2026-05-05"), checkOut: new Date("2026-05-05T08:20:00-05:00") }], []);
+    expect(r.grossPay).toBe(3_000);
+    expect(r.rateSegments[0].normalPay).toBe(3_000);
   });
 
   it("sin historial usa la tarifa del empleado (compatibilidad)", () => {
