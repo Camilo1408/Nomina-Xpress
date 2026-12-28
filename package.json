@@ -13,7 +13,8 @@
     "test:e2e:integracion": "playwright test -c playwright.integracion.config.ts",
     "db:seed": "tsx prisma/seed.ts",
     "docs:screenshots": "node scripts/capture-docs-screenshots.mjs",
-    "docs:pdf": "node scripts/build-docs-pdf.mjs"
+    "docs:pdf": "node scripts/build-docs-pdf.mjs",
+    "test:mutation": "stryker run"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
@@ -47,6 +48,8 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.61.0",
+    "@stryker-mutator/core": "^10.3.0",
+    "@stryker-mutator/vitest-runner": "^10.3.0",
     "@tailwindcss/postcss": "^4",
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^20",

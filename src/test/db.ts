@@ -11,7 +11,8 @@ import { copyFileSync, existsSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 
-const dir = path.resolve(process.cwd(), "node_modules/.cache/nx-test");
+const cache = `node_modules/.cache/nx-test${process.env.STRYKER_MUTATOR_WORKER ?? ""}`;
+const dir = path.resolve(process.cwd(), cache);
 const template = path.join(dir, "template.db");
 if (!existsSync(template)) {
   throw new Error("Falta la base plantilla de pruebas: revisa `globalSetup` en vitest.config.ts");
@@ -20,7 +21,7 @@ if (!existsSync(template)) {
 const file = `test-${randomUUID()}.db`;
 copyFileSync(template, path.join(dir, file));
 
-process.env.TURSO_DATABASE_URL = `file:./node_modules/.cache/nx-test/${file}`;
+process.env.TURSO_DATABASE_URL = `file:./${cache}/${file}`;
 // Un token del entorno del desarrollador nunca debe acompañar a la base de pruebas.
 delete process.env.TURSO_AUTH_TOKEN;
 
