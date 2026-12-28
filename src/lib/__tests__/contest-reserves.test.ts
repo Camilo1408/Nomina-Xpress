@@ -123,6 +123,63 @@ describe("invariante total = menaje + reservas + neto", () => {
   });
 });
 
+// ─── El neto se reparte completo ─────────────────────────────────────────────
+
+describe("reparto exacto del neto", () => {
+  it("el orden de la lista no mueve ni un peso, aunque una parte quede justo en el límite", () => {
+    // Encontrado por las pruebas de propiedades (CP-53): al sumar con decimales, el total
+    // dependía del orden y dos personas podían intercambiar un peso.
+    const horas: Array<[number, number]> = [[7.25, 69], [5.25, 45], [14, 51], [6, 51], [13.25, 3], [12, 66], [14.25, 95]];
+    const gente = horas.map(([hoursWorked, tipPercent], i) => ({ id: `e${i}`, name: "x", hoursWorked, tipPercent }));
+    const montos = (lista: typeof gente) =>
+      Object.fromEntries(calculateTips(19_999_980, lista).distributions.map((d) => [d.employeeId, d.amount]));
+    const esperado = montos(gente);
+    for (let i = 0; i < gente.length; i++) {
+      const girada = [...gente.slice(i), ...gente.slice(0, i)];
+      expect(montos(girada)).toEqual(esperado);
+      expect(montos(girada.reverse())).toEqual(esperado);
+    }
+    expect(Object.values(esperado).reduce((x, y) => x + y, 0)).toBe(17_999_982);
+  });
+
+  const iguales = (n: number): TipEmployeeInput[] =>
+    Array.from({ length: n }, (_, i) => ({ id: `e${i}`, name: `E${i}`, hoursWorked: 8, tipPercent: 100 }));
+
+  it("los pesos que sobran al redondear se reparten: la suma es el neto, al peso", () => {
+    // 90.000 entre 7 iguales da 12.857,14: redondeando a cada uno faltaba 1 peso.
+    const montos = calculateTips(100_000, iguales(7)).distributions.map((d) => d.amount);
+    expect(montos).toEqual([12_858, 12_857, 12_857, 12_857, 12_857, 12_857, 12_857]);
+  });
+
+  it("nadie queda a más de un peso de su parte exacta, y la suma cuadra, con cualquier total", () => {
+    for (let total = 1; total < 60_000; total += 397) {
+      const calc = calculateTips(total, emps);
+      expect(calc.distributions.reduce((s, d) => s + d.amount, 0), `total ${total}`).toBe(calc.netAmount);
+      // Horas efectivas: 8, 4 y 3 (6 h al 50 %).
+      [8, 4, 3].forEach((h, i) => {
+        expect(Math.abs(calc.distributions[i].amount - (calc.netAmount * h) / 15)).toBeLessThan(1);
+      });
+    }
+  });
+
+  it("el peso que sobra no depende del orden en que lleguen los empleados", () => {
+    const porId = (es: TipEmployeeInput[]) =>
+      Object.fromEntries(calculateTips(100_000, es).distributions.map((d) => [d.employeeId, d.amount]));
+    expect(porId([...iguales(7)].reverse())).toEqual(porId(iguales(7)));
+  });
+
+  it("quien participa con 0 % no recibe nada, ni un peso suelto", () => {
+    const calc = calculateTips(100_000, [...iguales(7), { id: "a0", name: "Cero", hoursWorked: 8, tipPercent: 0 }]);
+    expect(calc.distributions.at(-1)!.amount).toBe(0);
+    expect(calc.distributions.reduce((s, d) => s + d.amount, 0)).toBe(90_000);
+  });
+
+  it("si todos están en 0 % nadie recibe y el cálculo no falla", () => {
+    const calc = calculateTips(100_000, iguales(2).map((e) => ({ ...e, tipPercent: 0 })));
+    expect(calc.distributions.map((d) => d.amount)).toEqual([0, 0]);
+  });
+});
+
 // ─── Redondeo: la suma diaria es la cifra válida ─────────────────────────────
 
 describe("redondeo por día", () => {

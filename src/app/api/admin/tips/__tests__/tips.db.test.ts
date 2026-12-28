@@ -11,6 +11,8 @@ import { prisma } from "@/lib/db";
 import { TIP_MENAJE_PERCENT } from "@/lib/contests";
 import { GET, POST } from "../route";
 import { DELETE, PUT } from "../[id]/route";
+import { PUT as editarEmpleado } from "../../employees/[id]/route";
+import { POST as crearHoras } from "../../time-entries/route";
 import { GET as getDeductions } from "../deductions/route";
 import { GET as getMyTips } from "../../../employee/tips/route";
 
@@ -39,7 +41,7 @@ async function expectCuadra(id: string) {
   const entry = await prisma.tipEntry.findUniqueOrThrow({ where: { id }, include: { distributions: true } });
   expect(entry.menaje + entry.contestReserved + entry.netAmount).toBeCloseTo(entry.totalAmount, 6);
   if (entry.distributions.length > 0) {
-    expect(entry.distributions.reduce((s, d) => s + d.amount, 0)).toBeCloseTo(entry.netAmount, 0);
+    expect(entry.distributions.reduce((s, d) => s + d.amount, 0)).toBe(entry.netAmount);
   }
   return entry;
 }
@@ -99,6 +101,39 @@ describe("POST /api/admin/tips", () => {
     const { entry } = await (await crear({ date: DIA, totalAmount: 80_000 })).json();
     const guardado = await expectCuadra(entry.id);
     expect(guardado.distributions).toEqual([]);
+  });
+
+  it("dos registros simultáneos de la misma fecha: entra uno y el otro responde 409", async () => {
+    const res = await Promise.all([crear({ date: DIA, totalAmount: 50_000 }), crear({ date: DIA, totalAmount: 60_000 })]);
+    expect(res.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(await prisma.tipEntry.count()).toBe(1);
+  });
+
+  it("registrar horas mientras se cargan las propinas del día no deja a nadie fuera del reparto", async () => {
+    for (const date of ["2026-11-04", "2026-11-05", "2026-11-06", "2026-11-09", "2026-11-10"]) {
+      const horasDe = (employeeId: string) =>
+        crearHoras(jsonRequest("POST", { employeeId, date, checkIn: at("08:00", date).toISOString(), checkOut: at("12:00", date).toISOString() }));
+      const res = await Promise.all([crear({ date, totalAmount: 100_000 }), horasDe(a.ana.id), horasDe(a.luis.id)]);
+      expect(res.map((r) => r.status), date).toEqual([201, 201, 201]);
+      const entry = await prisma.tipEntry.findFirstOrThrow({ where: { date } });
+      expect((await expectCuadra(entry.id)).distributions, date).toHaveLength(2);
+    }
+  });
+
+  it("[NEG] si las reservas de concurso no caben responde 400 con el motivo y no guarda nada", async () => {
+    await horas(a);
+    const { id } = (await (await crear({ date: "2026-11-05", totalAmount: 100_000 })).json()).entry;
+    await prisma.contest.create({
+      data: {
+        tenantId: a.tenantId, name: "Excedido", startDate: "2026-11-01", endDate: "2026-11-15", status: "ACTIVO",
+        items: { create: { tenantId: a.tenantId, name: "Vinos", goalValue: 1, percent: 50 } },
+      },
+    });
+    const res = await crear({ date: DIA, totalAmount: 100_000 });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.message).toContain("tope");
+    expect((await editar(id, { totalAmount: 200_000 })).status).toBe(400);
+    expect(await prisma.tipEntry.findMany({ select: { totalAmount: true } })).toEqual([{ totalAmount: 100_000 }]);
   });
 
   it("[NEG] un segundo registro para la misma fecha responde 409", async () => {
@@ -208,6 +243,19 @@ describe("PUT y DELETE /api/admin/tips/[id]", () => {
       session = a.sessionOf("empleado");
       expect((await llamada()).status).toBe(403);
     }
+  });
+});
+
+describe("Editar a un empleado", () => {
+  it("guardar su ficha sin cambiar el porcentaje no toca las propinas ya repartidas", async () => {
+    await horas(a);
+    const { id } = (await (await crear({ date: DIA, totalAmount: 100_000 })).json()).entry;
+    // Un día repartido por la versión anterior, con otro redondeo.
+    await prisma.tipDistribution.updateMany({ where: { tipEntryId: id, employeeId: a.ana.id }, data: { amount: 67_499 } });
+    const res = await editarEmpleado(jsonRequest("PUT", { phone: "300", tipPercent: 100 }), routeParams({ id: a.ana.id }));
+    expect(res.status).toBe(200);
+    const ana = await prisma.tipDistribution.findFirstOrThrow({ where: { tipEntryId: id, employeeId: a.ana.id } });
+    expect(ana.amount).toBe(67_499);
   });
 });
 

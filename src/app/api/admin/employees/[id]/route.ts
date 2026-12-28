@@ -231,8 +231,9 @@ export async function PUT(
     after: { ...updated, ...(rateChanged ? { rateEffectiveFrom: effectiveFrom } : {}) },
   });
 
-  // Si cambió tipPercent, recalcular todas las distribuciones existentes del empleado
-  if (parsed.data.tipPercent !== undefined) {
+  // Si cambió tipPercent, recalcular todas las distribuciones existentes del empleado. El
+  // formulario lo envía siempre: sin comparar, cualquier edición recalculaba todo el histórico.
+  if (parsed.data.tipPercent !== undefined && parsed.data.tipPercent !== before.tipPercent) {
     const affectedDists = await prisma.tipDistribution.findMany({
       where: { employeeId: id, tenantId: session.user.tenantId },
       include: { tipEntry: { select: { date: true } } },
