@@ -99,6 +99,16 @@ export async function POST(req: Request) {
           createdBy: session.user.id,
         },
       });
+      // RN-25
+      await tx.employeeTipPercent.create({
+        data: {
+          tenantId: session.user.tenantId,
+          employeeId: created.id,
+          effectiveFrom: startDate,
+          tipPercent: empData.tipPercent,
+          createdBy: session.user.id,
+        },
+      });
       if (withAccess && passwordHash) {
         await tx.user.create({
           data: {

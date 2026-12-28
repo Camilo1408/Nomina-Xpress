@@ -22,7 +22,8 @@ export function isBusyError(error: unknown): boolean {
  */
 export async function serialTransaction<T>(
   tenantId: string,
-  fn: (tx: Prisma.TransactionClient) => Promise<T>
+  fn: (tx: Prisma.TransactionClient) => Promise<T>,
+  { timeout = 15_000 }: { timeout?: number } = {}
 ): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
@@ -31,7 +32,7 @@ export async function serialTransaction<T>(
           await tx.$executeRaw`UPDATE "Tenant" SET "id" = "id" WHERE "id" = ${tenantId}`;
           return fn(tx);
         },
-        { maxWait: 10_000, timeout: 15_000 }
+        { maxWait: 10_000, timeout }
       );
     } catch (error) {
       if (attempt >= MAX_ATTEMPTS || !isBusyError(error)) throw error;

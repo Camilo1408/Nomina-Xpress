@@ -28,6 +28,7 @@ const tx = vi.hoisted(() => ({
   user: { create: vi.fn() },
   employeeActivePeriod: { create: vi.fn() },
   employeeRate: { create: vi.fn() },
+  employeeTipPercent: { create: vi.fn() },
 }));
 vi.mock("@/lib/db", () => ({
   prisma: {
@@ -63,6 +64,7 @@ beforeEach(() => {
   tx.employee.create.mockResolvedValue({ id: "e1", name: "Ana Pérez" });
   tx.employeeActivePeriod.create.mockResolvedValue({});
   tx.employeeRate.create.mockResolvedValue({});
+  tx.employeeTipPercent.create.mockResolvedValue({});
   tx.user.create.mockResolvedValue({ id: "u1" });
 });
 

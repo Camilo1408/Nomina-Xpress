@@ -2,7 +2,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { recalculateTipForDate } from "@/lib/recalculate-tips";
+import { recalculateTipInTx, tipDatesAffected } from "@/lib/recalculate-tips";
 import { serialTransaction } from "@/lib/serial-transaction";
 import { logAudit } from "@/lib/audit";
 import { sessionCan } from "@/lib/get-permissions";
@@ -15,6 +15,7 @@ import {
   planDeactivation,
   planReactivation,
   rateForDate,
+  tipPercentForDate,
 } from "@/lib/employee-history";
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida (AAAA-MM-DD)");
@@ -34,6 +35,8 @@ const updateSchema = z.object({
   reactivationDate: isoDate.optional(),
   /** RN-22: desde cuándo rige el nuevo valor de hora (por defecto hoy). */
   rateEffectiveFrom: isoDate.optional(),
+  /** RN-25: desde cuándo rige el nuevo porcentaje de propinas (por defecto hoy). */
+  tipPercentEffectiveFrom: isoDate.optional(),
 });
 
 export async function PUT(
@@ -74,6 +77,8 @@ export async function PUT(
     rateEffectiveFrom,
     hourlyRateNormal,
     hourlyRateSpecial,
+    tipPercent,
+    tipPercentEffectiveFrom,
     active,
     ...fields
   } = parsed.data;
@@ -123,8 +128,16 @@ export async function PUT(
     (rateEffectiveFrom !== undefined && (hourlyRateNormal !== undefined || hourlyRateSpecial !== undefined));
   const effectiveFrom = rateEffectiveFrom ?? today;
 
+  // RN-25: el formulario envía siempre el porcentaje; solo cuenta si difiere del que rige hoy.
+  const tipHistory = await prisma.employeeTipPercent.findMany({ where: { tenantId, employeeId: id } });
+  const tipChanged =
+    tipPercent !== undefined &&
+    (tipPercent !== tipPercentForDate(tipHistory, today, before.tipPercent) || tipPercentEffectiveFrom !== undefined);
+  const tipFrom = tipPercentEffectiveFrom ?? today;
+
   let removedShifts = 0;
-  const updated = await prisma.$transaction(async (tx) => {
+  let recalculatedTipDays = 0;
+  const updated = await serialTransaction(tenantId, async (tx) => {
     if (statusChange?.kind === "deactivate") {
       // Los turnos programados después del último día ya no se trabajarán: se quitan del
       // horario (son un plan, no dinero) para que no avise ni ocupe la parrilla.
@@ -194,6 +207,30 @@ export async function PUT(
       rateCache = rateForDate(all, today, before);
     }
 
+    let tipCache = before.tipPercent;
+    if (tipChanged) {
+      if ((await tx.employeeTipPercent.count({ where: { tenantId, employeeId: id } })) === 0) {
+        // Primera vez: lo ya repartido queda con el porcentaje que tenía.
+        await tx.employeeTipPercent.create({
+          data: { tenantId, employeeId: id, effectiveFrom: HISTORY_START, tipPercent: before.tipPercent, createdBy: session.user.id },
+        });
+      }
+      await tx.employeeTipPercent.upsert({
+        where: { employeeId_effectiveFrom: { employeeId: id, effectiveFrom: tipFrom } },
+        create: { tenantId, employeeId: id, effectiveFrom: tipFrom, tipPercent, createdBy: session.user.id },
+        update: { tipPercent, createdBy: session.user.id },
+      });
+      const all = await tx.employeeTipPercent.findMany({ where: { tenantId, employeeId: id } });
+      tipCache = tipPercentForDate(all, today, before.tipPercent);
+
+      // Porcentaje y repartos juntos: a medias, unos días dirían una cosa y otros otra.
+      const dates = await tipDatesAffected(tenantId, id, tipFrom, tx);
+      for (const date of dates) {
+        await recalculateTipInTx(tx, tenantId, date, `Cambio del porcentaje de propinas de ${before.name}`);
+      }
+      recalculatedTipDays = dates.length;
+    }
+
     const allPeriods = await tx.employeeActivePeriod.findMany({ where: { tenantId, employeeId: id } });
     // `active` y `hourlyRate*` son la caché del estado de hoy.
     const activeToday = statusChange ? isActiveOn(allPeriods, today, before.active) : before.active;
@@ -205,9 +242,10 @@ export async function PUT(
         active: activeToday,
         hourlyRateNormal: rateCache.hourlyRateNormal,
         hourlyRateSpecial: rateCache.hourlyRateSpecial,
+        tipPercent: tipCache,
       },
     });
-  });
+  }, { timeout: 45_000 });
 
   // Cambio de estado activo/inactivo se audita como acción específica
   const isToggle = statusChange !== null;
@@ -220,27 +258,23 @@ export async function PUT(
           ? `Anuló la desactivación programada del empleado "${before.name}"`
           : "";
   const rateText = rateChanged ? ` (nuevo valor de hora desde el ${effectiveFrom})` : "";
+  const tipText = tipChanged
+    ? ` (${tipPercent} % de propinas desde el ${tipFrom}; ${recalculatedTipDays} día(s) recalculado(s))`
+    : "";
   const shiftsText = removedShifts > 0 ? `; se quitaron ${removedShifts} turno(s) programados después` : "";
   await logAudit(req, session, {
     action: isToggle ? (statusChange?.kind === "deactivate" ? "DEACTIVATE" : "ACTIVATE") : "UPDATE",
     module: "EMPLOYEES",
     entityId: id,
     entityLabel: before?.name ?? null,
-    description: isToggle ? toggleText + shiftsText + rateText : `Editó al empleado "${before.name}"${rateText}`,
+    description: isToggle ? toggleText + shiftsText + rateText + tipText : `Editó al empleado "${before.name}"${rateText}${tipText}`,
     before,
-    after: { ...updated, ...(rateChanged ? { rateEffectiveFrom: effectiveFrom } : {}) },
+    after: {
+      ...updated,
+      ...(rateChanged ? { rateEffectiveFrom: effectiveFrom } : {}),
+      ...(tipChanged ? { tipPercentEffectiveFrom: tipFrom } : {}),
+    },
   });
-
-  // Si cambió tipPercent, recalcular todas las distribuciones existentes del empleado. El
-  // formulario lo envía siempre: sin comparar, cualquier edición recalculaba todo el histórico.
-  if (parsed.data.tipPercent !== undefined && parsed.data.tipPercent !== before.tipPercent) {
-    const affectedDists = await prisma.tipDistribution.findMany({
-      where: { employeeId: id, tenantId: session.user.tenantId },
-      include: { tipEntry: { select: { date: true } } },
-    });
-    const dates = [...new Set(affectedDists.map((d) => d.tipEntry.date))];
-    await Promise.all(dates.map((date) => recalculateTipForDate(session.user.tenantId, date)));
-  }
 
   return NextResponse.json({ success: true, removedShifts });
 }

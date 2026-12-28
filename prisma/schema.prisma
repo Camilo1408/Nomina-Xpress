@@ -95,6 +95,7 @@ model Employee {
   // RN-22 / RN-23: historial con fecha de vigencia. El cálculo los usa por fecha;
   // `active` y `hourlyRate*` quedan como caché del estado de hoy.
   rates            EmployeeRate[]
+  tipPercents      EmployeeTipPercent[]
   activePeriods    EmployeeActivePeriod[]
 
   @@index([tenantId])
@@ -112,6 +113,22 @@ model EmployeeRate {
   hourlyRateSpecial Float
   createdBy         String?
   createdAt         DateTime @default(now())
+
+  @@unique([employeeId, effectiveFrom])
+  @@index([tenantId, employeeId])
+}
+
+// RN-25. Porcentaje de propinas con vigencia: el reparto del día D usa la fila de mayor
+// `effectiveFrom` <= D. `Employee.tipPercent` queda como caché del estado de hoy.
+model EmployeeTipPercent {
+  id            String   @id @default(cuid())
+  tenantId      String
+  employeeId    String
+  employee      Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  effectiveFrom String
+  tipPercent    Float
+  createdBy     String?
+  createdAt     DateTime @default(now())
 
   @@unique([employeeId, effectiveFrom])
   @@index([tenantId, employeeId])

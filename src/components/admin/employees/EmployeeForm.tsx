@@ -69,9 +69,11 @@ export function EmployeeForm({ employee, existingUser }: EmployeeFormProps) {
     // RN-23: fecha de ingreso (solo al crear). RN-22: desde cuándo rige un nuevo valor de hora.
     startDate: todayColombia(),
     rateEffectiveFrom: todayColombia(),
+    // RN-25: desde cuándo rige un nuevo porcentaje de propinas.
+    tipPercentEffectiveFrom: todayColombia(),
   });
-  // Aviso previo a un cambio de valor de hora que recalcula registros ya cargados.
-  const [rateImpact, setRateImpact] = useState<{ entries: number; periods: string[] } | null>(null);
+  // Aviso previo a un cambio que recalcula horas o propinas ya cargadas.
+  const [impact, setImpact] = useState<{ entries: number; periods: string[]; tipDays: number } | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
@@ -122,30 +124,37 @@ export function EmployeeForm({ employee, existingUser }: EmployeeFormProps) {
     (Number(form.hourlyRateNormal) !== employee!.hourlyRateNormal ||
       Number(form.hourlyRateSpecial) !== employee!.hourlyRateSpecial);
 
+  const tipChanged = isEdit && Number(form.tipPercent) !== employee!.tipPercent;
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    // RN-22: si el nuevo valor recalcula horas ya registradas, se avisa antes de guardar.
-    if (rateChanged) {
-      const res = await fetch(
-        `/api/admin/employees/${employee!.id}/rate-impact?from=${encodeURIComponent(form.rateEffectiveFrom)}`
-      );
-      if (res.ok) {
-        const impact = (await res.json()) as { entries: number; periods: string[] };
-        if (impact.entries > 0) {
-          setRateImpact(impact);
-          return;
-        }
-      }
+    // RN-22 y RN-25: si el cambio recalcula horas o propinas ya registradas, se avisa antes.
+    const base = `/api/admin/employees/${employee?.id}`;
+    const query = async <T,>(url: string, fallback: T): Promise<T> => {
+      const res = await fetch(url);
+      return res.ok ? ((await res.json()) as T) : fallback;
+    };
+    const [rate, tips] = await Promise.all([
+      rateChanged
+        ? query(`${base}/rate-impact?from=${encodeURIComponent(form.rateEffectiveFrom)}`, { entries: 0, periods: [] as string[] })
+        : { entries: 0, periods: [] as string[] },
+      tipChanged
+        ? query(`${base}/tip-impact?from=${encodeURIComponent(form.tipPercentEffectiveFrom)}`, { days: 0 })
+        : { days: 0 },
+    ]);
+    if (rate.entries > 0 || tips.days > 0) {
+      setImpact({ ...rate, tipDays: tips.days });
+      return;
     }
     await save();
   }
 
   async function save() {
-    setRateImpact(null);
+    setImpact(null);
     setLoading(true);
     const url = isEdit ? `/api/admin/employees/${employee!.id}` : "/api/admin/employees";
     const method = isEdit ? "PUT" : "POST";
-    const { startDate, rateEffectiveFrom, ...rest } = form;
+    const { startDate, rateEffectiveFrom, tipPercentEffectiveFrom, ...rest } = form;
     const res = await fetch(url, {
       method,
       headers: { "Content-Type": "application/json" },
@@ -154,7 +163,9 @@ export function EmployeeForm({ employee, existingUser }: EmployeeFormProps) {
         hourlyRateNormal: Number(form.hourlyRateNormal),
         hourlyRateSpecial: Number(form.hourlyRateSpecial),
         tipPercent: Number(form.tipPercent),
-        ...(isEdit ? (rateChanged ? { rateEffectiveFrom } : {}) : { startDate }),
+        ...(isEdit ? {} : { startDate }),
+        ...(rateChanged ? { rateEffectiveFrom } : {}),
+        ...(tipChanged ? { tipPercentEffectiveFrom } : {}),
       }),
     });
     setLoading(false);
@@ -219,15 +230,23 @@ export function EmployeeForm({ employee, existingUser }: EmployeeFormProps) {
   return (
     <div className="space-y-6">
       <ConfirmDialog
-        open={rateImpact !== null}
-        title="Cambio de valor de hora con efecto retroactivo"
-        description={`Desde el ${form.rateEffectiveFrom}, ${rateImpact?.entries ?? 0} registro(s) de horas ya cargados se pagarán con el nuevo valor. Lo anterior a esa fecha no cambia.`}
+        open={impact !== null}
+        title="Este cambio recalcula datos ya registrados"
+        description={[
+          impact?.entries
+            ? `Desde el ${form.rateEffectiveFrom}, ${impact.entries} registro(s) de horas ya cargados se pagarán con el nuevo valor.`
+            : "",
+          impact?.tipDays
+            ? `Desde el ${form.tipPercentEffectiveFrom}, las propinas de ${impact.tipDays} día(s) se repartirán de nuevo entre todo el equipo.`
+            : "",
+          "Lo anterior a esa fecha no cambia.",
+        ].filter(Boolean).join(" ")}
         details={
-          rateImpact && rateImpact.periods.length > 0 ? (
+          impact && impact.periods.length > 0 ? (
             <div className="text-xs text-[#7A6358] space-y-1 pt-1">
               <p className="font-medium text-[#2C1F15]">Quincenas que cambian:</p>
               <ul className="list-disc pl-4">
-                {rateImpact.periods.map((p) => <li key={p}>{p}</li>)}
+                {impact.periods.map((p) => <li key={p}>{p}</li>)}
               </ul>
             </div>
           ) : undefined
@@ -236,7 +255,7 @@ export function EmployeeForm({ employee, existingUser }: EmployeeFormProps) {
         cancelLabel="Revisar"
         variant="warning"
         onConfirm={save}
-        onCancel={() => setRateImpact(null)}
+        onCancel={() => setImpact(null)}
       />
       {/* ── Datos del empleado ── */}
       <form onSubmit={handleSubmit} className="space-y-5 max-w-xl">
@@ -317,6 +336,22 @@ export function EmployeeForm({ employee, existingUser }: EmployeeFormProps) {
               0 = no participa · 50 = media participación · 100 = participación completa
             </p>
           </div>
+          {tipChanged && (
+            <div className="sm:col-span-2 space-y-1.5 rounded-md border border-[#C27A1A]/40 bg-[#C27A1A]/5 p-3">
+              <Label htmlFor="tipPercentEffectiveFrom">El nuevo porcentaje de propinas rige desde *</Label>
+              <Input
+                id="tipPercentEffectiveFrom"
+                type="date"
+                value={form.tipPercentEffectiveFrom}
+                onChange={(e) => set("tipPercentEffectiveFrom", e.target.value)}
+                required
+                className="max-w-[12rem]"
+              />
+              <p className="text-xs text-[#7A6358]">
+                Las propinas de los días anteriores a esa fecha no cambian.
+              </p>
+            </div>
+          )}
           <div className="sm:col-span-2 space-y-1.5">
             <Label>Tipo de pago *</Label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

@@ -187,6 +187,10 @@ por su rol). PROPRIETARY y SUPERADMIN abren Usuarios del portal aunque no tengan
   `@/lib/employee-history`, **nunca `active: true`** para filtrar por periodo, ni
   `employee.hourlyRate*` para calcular: son la caché del estado de hoy. Las rutas de horas y
   horarios rechazan días inactivos con `inactiveDaysError` (`@/lib/employee-activity`).
+- **Porcentaje de propinas con vigencia (RN-25).** El reparto del día D usa la fila de
+  `EmployeeTipPercent` de mayor `effectiveFrom` <= D (`tipPercentForDate`), nunca
+  `employee.tipPercent`, que es la caché de hoy. Cambiarlo recalcula solo los días desde su
+  fecha hasta el siguiente cambio, en la misma transacción: todo o nada.
 - **Ajustes de pago por período.** Un `PayAdjustment` pertenece a un reporte si su `periodStart` cae dentro de `[from, to]` (anclaje en el inicio, no contención). Así un ajuste con el rango desalineado no desaparece y un reporte de varios meses los trae todos sin duplicar. Corregir sus fechas exige `pay_adjustments:edit_period` (PROPRIETARY y SUPERADMIN).
 - **Bonos y descuentos recurrentes en rangos largos.** `biweeklyPeriodsInRange(from, to)` descompone el rango en quincenas y el bono se aplica una vez por quincena. Un rango que no contenga ningún inicio de quincena cae al comportamiento histórico (una sola aplicación).
 - **Concursos e incentivos** (`/admin/contests`): premios financiados con un % adicional
