@@ -25,7 +25,11 @@ export function ScheduleActions({
   const [open, setOpen] = useState(false);
 
   async function handlePublish() {
-    const res = await fetch(`/api/admin/schedules/${scheduleId}/publish`, { method: "POST" });
+    const res = await fetch(`/api/admin/schedules/${scheduleId}/publish`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ published: !published }),
+    });
     if (res.ok) {
       const data = await res.json();
       const desplazados: string[] = data.unpublished ?? [];

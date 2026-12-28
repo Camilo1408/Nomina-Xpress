@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { serialTransaction } from "@/lib/serial-transaction";
 import { logAudit } from "@/lib/audit";
 import { sessionCan } from "@/lib/get-permissions";
 import { PERMISSIONS } from "@/lib/permission-keys";
@@ -70,27 +71,50 @@ export async function PUT(
     // RN-23: sin turnos en días en que el empleado no estaba activo.
     const inactive = await inactiveDaysError(session.user.tenantId, shifts);
     if (inactive) return NextResponse.json({ error: inactive }, { status: 409 });
-    await prisma.scheduleShift.deleteMany({ where: { scheduleId: id } });
-    await prisma.scheduleShift.createMany({
-      data: shifts.map((s) => ({ scheduleId: id, ...toShiftRow(s) })),
-    });
   }
-  if (name || weekStart) {
-    await prisma.schedule.update({
-      where: { id },
-      data: { ...(name ? { name } : {}), ...(weekStart ? { weekStart } : {}) },
+
+  // Borrar los turnos y crear los nuevos va junto: si algo falla, el horario queda como estaba.
+  const outcome = await serialTransaction(session.user.tenantId, async (tx) => {
+    const previous = await tx.schedule.findFirst({
+      where: { id, tenantId: session.user.tenantId },
+      select: { published: true, shifts: { select: { employeeId: true } } },
     });
-  }
+    if (!previous) return null;
+    if (shifts) {
+      await tx.scheduleShift.deleteMany({ where: { scheduleId: id } });
+      await tx.scheduleShift.createMany({
+        data: shifts.map((s) => ({ scheduleId: id, ...toShiftRow(s) })),
+      });
+    }
+    if (name || weekStart) {
+      await tx.schedule.update({
+        where: { id },
+        data: { ...(name ? { name } : {}), ...(weekStart ? { weekStart } : {}) },
+      });
+    }
+    const before = employeesInSchedule(previous.shifts);
+    const after = shifts ? employeesInSchedule(shifts) : before;
+    return { published: previous.published, after, removed: before.filter((e) => !after.includes(e)) };
+  });
+  if (!outcome) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   // Un horario ya publicado es el que el personal está mirando: si se edita, se avisa a
   // todos los que figuran en él tal como quedó, con turno o con descanso, les haya cambiado
-  // algo o no. Quien no tiene nada asignado no recibe aviso. Un borrador no avisa a nadie.
-  if (existing.published && (shifts || weekStart)) {
-    const current = shifts ?? (await prisma.scheduleShift.findMany({ where: { scheduleId: id }, select: { employeeId: true } }));
-    await notifyScheduleEmployees(session.user.tenantId, employeesInSchedule(current), {
-      title: "📅 Horario actualizado",
-      body: `Se actualizó el horario "${name ?? existing.name}". Revisa cómo quedó tu semana.`,
-      url: "/portal/schedule",
+  // algo o no. A quien la edición dejó sin nada se le avisa una vez, con su propio mensaje:
+  // si no, seguiría contando con un turno que ya no existe. Un borrador no avisa a nadie.
+  if (outcome.published && (shifts || weekStart)) {
+    const title = "📅 Horario actualizado";
+    const url = "/portal/schedule";
+    const label = name ?? existing.name;
+    await notifyScheduleEmployees(session.user.tenantId, outcome.after, {
+      title,
+      body: `Se actualizó el horario "${label}". Revisa cómo quedó tu semana.`,
+      url,
+    });
+    await notifyScheduleEmployees(session.user.tenantId, outcome.removed, {
+      title,
+      body: `Ya no tienes turnos en el horario "${label}". Revisa el cambio en el portal.`,
+      url,
     });
   }
 

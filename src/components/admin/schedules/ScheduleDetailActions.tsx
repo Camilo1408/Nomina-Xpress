@@ -23,7 +23,11 @@ export function ScheduleDetailActions({ scheduleId, published, canEdit, canPubli
 
   async function handlePublish() {
     setPubLoading(true);
-    const res = await fetch(`/api/admin/schedules/${scheduleId}/publish`, { method: "POST" });
+    const res = await fetch(`/api/admin/schedules/${scheduleId}/publish`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ published: !published }),
+    });
     setPubLoading(false);
     if (res.ok) {
       const data = await res.json();
