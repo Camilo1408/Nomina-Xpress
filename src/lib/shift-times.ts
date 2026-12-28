@@ -77,14 +77,14 @@ function timeToMinutes(time: string): number {
   return h * 60 + m;
 }
 
-/** Devuelve "YYYY-MM-DD" del día siguiente, sin depender de la zona horaria. */
-function addOneDay(dateStr: string): string {
-  const [y, mo, da] = dateStr.split("-").map(Number);
-  const d = new Date(y, mo - 1, da);
-  d.setDate(d.getDate() + 1);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+/** Mueve un "YYYY-MM-DD" la cantidad de días indicada, sin depender de la zona horaria. */
+export function shiftDay(dateStr: string, days: number): string {
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
 }
+
+const addOneDay = (dateStr: string) => shiftDay(dateStr, 1);
 
 /** Construye un ISO en hora local a partir de "YYYY-MM-DD" + "HH:mm". */
 function buildLocalIso(date: string, time: string): string {
@@ -227,6 +227,27 @@ export function flattenEntryShifts(entry: DailyShift): ShiftRange[] {
     ranges.push({ checkIn: entry.checkIn2, checkOut: entry.checkOut2 });
   }
   return ranges;
+}
+
+/**
+ * Tramos de un registro en milisegundos. Uno sin salida ocupa hasta el fin de su día en
+ * Colombia (UTC-5 todo el año): con la zona del servidor, en Vercel acababa a las 18:59.
+ */
+function occupied(date: string, entry: DailyShift): Array<[number, number]> {
+  const dayEnd = Date.parse(`${date}T23:59:59.999-05:00`);
+  return flattenEntryShifts(entry).map((r) => [r.checkIn.getTime(), r.checkOut?.getTime() ?? dayEnd]);
+}
+
+/** ¿Dos registros del mismo empleado comparten algún minuto? Tocarse en el límite no cuenta. */
+export function dayShiftsOverlap(dateA: string, a: DailyShift, dateB: string, b: DailyShift): boolean {
+  const other = occupied(dateB, b);
+  return occupied(dateA, a).some(([start, end]) => other.some(([s, e]) => start < e && s < end));
+}
+
+/** ¿El segundo tramo de un registro pisa el primero? Las dos partes se pagan por separado. */
+export function hasInternalOverlap(date: string, entry: DailyShift): boolean {
+  const [first, second] = occupied(date, entry);
+  return !!second && first[0] < second[1] && second[0] < first[1];
 }
 
 function rangeHours(range: ShiftRange): number {
