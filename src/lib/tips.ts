@@ -60,22 +60,30 @@ export interface TipCalculation {
  * Cada parte se redondea hacia abajo y los pesos que sobran van, de uno en uno, a quienes
  * tenían la mayor fracción (método del resto mayor). Los empates se resuelven por `id`, para
  * que recalcular un día dé siempre lo mismo. Nadie queda a un peso o más de su parte exacta.
+ *
+ * Se calcula con enteros: con decimales, la suma de los pesos depende del orden de la lista y
+ * una parte justo en el límite podía mover un peso de una persona a otra.
  */
-function splitExactly(net: number, weights: Array<{ id: string; weight: number }>): Map<string, number> {
-  const total = weights.reduce((s, w) => s + w.weight, 0);
-  if (total <= 0) return new Map();
-  const parts = weights.map(({ id, weight }) => {
-    const exact = (net * weight) / total;
-    return { id, amount: Math.floor(exact), rest: exact - Math.floor(exact) };
-  });
-  let left = Math.floor(net) - parts.reduce((s, p) => s + p.amount, 0);
-  for (const p of [...parts].sort((a, b) => b.rest - a.rest || (a.id < b.id ? -1 : 1))) {
+function splitExactly(net: number, weights: Array<{ id: string; weight: bigint }>): Map<string, number> {
+  const total = weights.reduce((s, w) => s + w.weight, BigInt(0));
+  if (total <= BigInt(0)) return new Map();
+  const pesos = BigInt(Math.floor(net));
+  const parts = weights.map(({ id, weight }) => ({
+    id,
+    amount: Number((pesos * weight) / total),
+    rest: (pesos * weight) % total,
+  }));
+  let left = Number(pesos) - parts.reduce((s, p) => s + p.amount, 0);
+  for (const p of [...parts].sort((a, b) => (a.rest === b.rest ? (a.id < b.id ? -1 : 1) : a.rest > b.rest ? -1 : 1))) {
     if (left <= 0) break;
     p.amount += 1;
     left -= 1;
   }
   return new Map(parts.map((p) => [p.id, p.amount]));
 }
+
+/** Horas (en centésimas) × porcentaje (en diezmilésimas), como entero exacto. */
+const integerWeight = (e: TipEmployeeInput) => BigInt(Math.round(e.hoursWorked * 100)) * BigInt(Math.round(e.tipPercent * 10_000));
 
 /**
  * Reparte las propinas brutas de UN día.
@@ -147,7 +155,7 @@ export function calculateTips(
 
   const amounts = splitExactly(
     netAmount,
-    withEffective.map((e) => ({ id: e.id, weight: e.effectiveHours }))
+    withEffective.map((e) => ({ id: e.id, weight: integerWeight(e) }))
   );
 
   const distributions: TipDistributionResult[] = withEffective.map((e) => ({
