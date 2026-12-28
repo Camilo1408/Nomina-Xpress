@@ -1,0 +1,12 @@
+# Reglas por defecto de gitleaks, más los valores de relleno del repositorio.
+# Se excluye el valor exacto y no el archivo: un secreto real en .env.example debe fallar.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Marcadores de ejemplo y contraseña de una prueba"
+regexTarget = "secret"
+regexes = [
+  '''^cambia_esto_por_un_secreto_de_32_chars$''',
+  '''^clave-segura-10$''',
+]
