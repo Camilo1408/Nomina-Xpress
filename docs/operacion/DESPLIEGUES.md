@@ -136,6 +136,7 @@ TURSO_DATABASE_URL="libsql://<cliente>.turso.io" TURSO_AUTH_TOKEN="<token>"   no
 | `turso-migrate-login-throttle.mjs` | Límite de intentos de inicio de sesión: tabla `LoginThrottle` (2026-11-06). Si falta, el login funciona pero sin límite |
 | `turso-migrate-historial-empleado.mjs` | Valor de hora con vigencia y periodos activos (2026-12-14) |
 | `turso-migrate-porcentaje-propinas.mjs` | Porcentaje de propinas con vigencia: tabla `EmployeeTipPercent` (2026-12-27). Si falta, fallan las propinas y la ficha del empleado |
+| `turso-migrate-bonos-vigencia.mjs` | Bonos y descuentos con vigencia: tablas `BonusVersion` y `DiscountVersion` (2026-12-27). Si falta, falla el reporte de pago |
 
 Los scripts son seguros de ejecutar varias veces: si el cambio ya está aplicado,
 lo detectan y lo omiten.

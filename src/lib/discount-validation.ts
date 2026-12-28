@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { quincenaDate } from "@/lib/bonus-validation";
 
 // Esquema de entrada para crear/editar descuentos. Idéntico en forma al de bonos
 // (mismas reglas condicionales) pero con mensajes propios de descuentos.
@@ -12,6 +13,7 @@ export const discountInputSchema = z
     frequency: z.enum(["BIWEEKLY", "MONTHLY"]),
     monthlyMode: z.enum(["FIRST", "SECOND", "SPLIT"]).optional().nullable(),
     active: z.boolean().optional(),
+    effectiveFrom: quincenaDate.optional(),
     assignments: z
       .array(
         z.object({

@@ -245,8 +245,8 @@ export function ReportsClient({ employees, canExportPdf, canExportExcel, canAddA
                       )}
                       {emp.bonuses.length > 0 && (
                         <div className="mt-1 space-y-0.5">
-                          {emp.bonuses.map((b) => (
-                            <div key={b.bonusId} className="flex items-center gap-1 flex-wrap">
+                          {emp.bonuses.map((b, i) => (
+                            <div key={`${b.bonusId}-${i}`} className="flex items-center gap-1 flex-wrap">
                               <span className="text-xs text-[#6B8E6B] font-medium">
                                 +{formatCurrency(b.appliedAmount)}
                               </span>
@@ -260,8 +260,8 @@ export function ReportsClient({ employees, canExportPdf, canExportExcel, canAddA
                       )}
                       {emp.discounts.length > 0 && (
                         <div className="mt-1 space-y-0.5">
-                          {emp.discounts.map((d) => (
-                            <div key={d.discountId} className="flex items-center gap-1 flex-wrap">
+                          {emp.discounts.map((d, i) => (
+                            <div key={`${d.discountId}-${i}`} className="flex items-center gap-1 flex-wrap">
                               <span className="text-xs text-[#B94040] font-medium">
                                 −{formatCurrency(d.appliedAmount)}
                               </span>

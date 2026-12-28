@@ -89,16 +89,17 @@ export function inPayrollReportWhere(from: string, to: string): Prisma.EmployeeW
 
 /**
  * A quiénes se les aplican los bonos y descuentos FIJOS del periodo: solo a quien estuvo
- * activo algún día. Quien figura por un ajuste posterior a su retiro no los recibe.
+ * activo algún día. Quien figura por un ajuste posterior a su retiro no los recibe. Van con
+ * sus periodos activos: en un rango de varias quincenas solo cuentan las que trabajó.
  */
 export function fixedItemRefs(
   employees: Array<{ id: string; payType: string; active: boolean; activePeriods: ActivePeriodLike[] }>,
   from: string,
   to: string
-): Array<{ id: string; payType: string }> {
+): Array<{ id: string; payType: string; active: boolean; activePeriods: ActivePeriodLike[] }> {
   return employees
     .filter((e) => overlapsRange(e.activePeriods, from, to, e.active))
-    .map((e) => ({ id: e.id, payType: e.payType }));
+    .map((e) => ({ id: e.id, payType: e.payType, active: e.active, activePeriods: e.activePeriods }));
 }
 
 /**

@@ -19,6 +19,7 @@ on:
         type: choice
         options:
           - porcentaje-propinas
+          - bonos-vigencia
           - historial-empleado
           - login-throttle
           - session-version

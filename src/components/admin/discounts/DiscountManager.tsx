@@ -18,6 +18,13 @@ import {
   type DiscountValueType,
 } from "@/lib/discounts";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import {
+  QuincenaSelect,
+  ToggleVigenciaDialog,
+  defaultQuincena,
+  vigenciaLabel,
+} from "@/components/admin/FixedItemVigencia";
+import type { FixedItemVersionLike } from "@/lib/fixed-items";
 
 interface EmployeeLite {
   id: string;
@@ -44,6 +51,7 @@ interface DiscountRow {
   monthlyMode: DiscountMonthlyMode | null;
   active: boolean;
   assignments: AssignmentRow[];
+  versions: FixedItemVersionLike[];
 }
 
 interface DiscountManagerProps {
@@ -68,8 +76,7 @@ export function DiscountManager({ employees, canCreate, canEdit, canDelete }: Di
   const [editing, setEditing] = useState<DiscountRow | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [confirmDiscount, setConfirmDiscount] = useState<DiscountRow | null>(null);
-
-  const activeEmployees = useMemo(() => employees.filter((e) => e.active), [employees]);
+  const [toggling, setToggling] = useState<DiscountRow | null>(null);
 
   const fetchDiscounts = useCallback(async () => {
     setLoading(true);
@@ -91,11 +98,12 @@ export function DiscountManager({ employees, canCreate, canEdit, canDelete }: Di
     fetchDiscounts();
   }
 
-  async function toggleActive(d: DiscountRow) {
+  async function toggleActive(d: DiscountRow, effectiveFrom: string) {
+    setToggling(null);
     const res = await fetch(`/api/admin/discounts/${d.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ active: !d.active }),
+      body: JSON.stringify({ active: !d.active, effectiveFrom }),
     });
     if (res.ok) {
       toast.success(d.active ? "Descuento desactivado" : "Descuento activado");
@@ -113,7 +121,8 @@ export function DiscountManager({ employees, canCreate, canEdit, canDelete }: Di
       toast.success("Descuento eliminado");
       fetchDiscounts();
     } else {
-      toast.error("Error al eliminar");
+      const data = await res.json().catch(() => null);
+      toast.error(data?.error?.message ?? "Error al eliminar");
     }
   }
 
@@ -156,7 +165,7 @@ export function DiscountManager({ employees, canCreate, canEdit, canDelete }: Di
               {showForm ? (
                 <DiscountForm
                   editing={editing}
-                  employees={activeEmployees}
+                  employees={employees}
                   onCancel={() => setShowForm(false)}
                   onSaved={() => {
                     setShowForm(false);
@@ -191,7 +200,7 @@ export function DiscountManager({ employees, canCreate, canEdit, canDelete }: Di
                           canEdit={canEdit}
                           canDelete={canDelete}
                           onEdit={() => openEdit(d)}
-                          onToggle={() => toggleActive(d)}
+                          onToggle={() => setToggling(d)}
                           onDelete={() => setConfirmDiscount(d)}
                         />
                       ))}
@@ -204,10 +213,21 @@ export function DiscountManager({ employees, canCreate, canEdit, canDelete }: Di
         </div>
       )}
 
+      {toggling && (
+        <ToggleVigenciaDialog
+          itemName={toggling.name}
+          kind="descuento"
+          active={toggling.active}
+          versions={toggling.versions}
+          onConfirm={(from) => toggleActive(toggling, from)}
+          onCancel={() => setToggling(null)}
+        />
+      )}
+
       <ConfirmDialog
         open={!!confirmDiscount}
         title="Eliminar descuento"
-        description={confirmDiscount ? `¿Eliminar el descuento "${confirmDiscount.name}"? Esta acción no afecta reportes ya descargados.` : ""}
+        description={confirmDiscount ? `¿Eliminar el descuento "${confirmDiscount.name}"? Solo se puede si todavía no se aplicó en quincenas anteriores.` : ""}
         confirmLabel="Eliminar"
         variant="danger"
         onConfirm={deleteDiscount}
@@ -258,6 +278,7 @@ function DiscountCard({
               <span>· {discount.assignments.length} empleado{discount.assignments.length !== 1 ? "s" : ""}</span>
             )}
           </div>
+          {vigenciaLabel(discount.versions) && <p className="text-xs text-[#7A6358] mt-1">{vigenciaLabel(discount.versions)}</p>}
         </div>
         <div className="flex items-center gap-1 flex-shrink-0">
           {canEdit && (
@@ -286,7 +307,7 @@ function DiscountCard({
 
 function DiscountForm({
   editing,
-  employees,
+  employees: allEmployees,
   onCancel,
   onSaved,
 }: {
@@ -303,6 +324,14 @@ function DiscountForm({
   const [frequency, setFrequency] = useState<DiscountFrequency>(editing?.frequency ?? "BIWEEKLY");
   const [monthlyMode, setMonthlyMode] = useState<DiscountMonthlyMode>(editing?.monthlyMode ?? "SPLIT");
   const [active, setActive] = useState(editing?.active ?? true);
+  // Los activos, más los retirados que ya lo tenían: si se quitaran de la lista, editarlo les
+  // borraría la quincena en que salieron.
+  const employees = useMemo(
+    () => allEmployees.filter((e) => e.active || editing?.assignments.some((a) => a.employeeId === e.id)),
+    [allEmployees, editing]
+  );
+  const versions = editing?.versions ?? [];
+  const [effectiveFrom, setEffectiveFrom] = useState(() => defaultQuincena(versions));
   const [saving, setSaving] = useState(false);
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(
@@ -362,6 +391,7 @@ function DiscountForm({
       frequency,
       monthlyMode: frequency === "MONTHLY" ? monthlyMode : null,
       active,
+      effectiveFrom,
       assignments: buildAssignments(),
     };
 
@@ -576,6 +606,8 @@ function DiscountForm({
         <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} className="accent-[#B94040]" />
         <span className="text-sm text-[#2C1F15]">Descuento activo (se resta de los cálculos de pago)</span>
       </label>
+
+      <QuincenaSelect id="discount-quincena" value={effectiveFrom} onChange={setEffectiveFrom} versions={versions} />
 
       <div className="flex flex-col-reverse sm:flex-row gap-3 pt-2 border-t border-[#F2EDE6]">
         <Button type="button" variant="outline" onClick={onCancel} className="border-[#E0D5CA] w-full sm:w-auto">

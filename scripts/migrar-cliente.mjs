@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 import { carpetaTemporal, conCopia, esquema, problemas, restaurar, resumen } from "./lib/base-temporal.mjs";
 
 // Los de propinas y bonos (2026-06) solo hablan con Turso por HTTP y ya están en todos los clientes.
-const MIGRACIONES = ["concursos", "schedule-restday", "session-version", "login-throttle", "historial-empleado", "porcentaje-propinas"];
+const MIGRACIONES = ["concursos", "schedule-restday", "session-version", "login-throttle", "historial-empleado", "porcentaje-propinas", "bonos-vigencia"];
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { DB_TARGETS, CLIENTE, MIGRACION, MODO } = process.env;
 

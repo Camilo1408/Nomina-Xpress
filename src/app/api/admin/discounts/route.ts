@@ -2,6 +2,9 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { discountInputSchema } from "@/lib/discount-validation";
+import { saveFixedItemVersion } from "@/lib/fixed-item-service";
+import { configOfRow } from "@/lib/fixed-items";
+import { serialTransaction } from "@/lib/serial-transaction";
 import { logAudit } from "@/lib/audit";
 import { sessionCan } from "@/lib/get-permissions";
 import { PERMISSIONS } from "@/lib/permission-keys";
@@ -18,6 +21,7 @@ export async function GET() {
       assignments: {
         include: { employee: { select: { id: true, name: true } } },
       },
+      versions: { select: { effectiveFrom: true, config: true }, orderBy: { effectiveFrom: "asc" } },
     },
     orderBy: [{ active: "desc" }, { createdAt: "desc" }],
   });
@@ -57,31 +61,37 @@ export async function POST(req: Request) {
   const needsAssignments =
     data.assignmentType === "SPECIFIC" || data.valueType === "PER_EMPLOYEE";
 
-  const discount = await prisma.discount.create({
-    data: {
-      tenantId,
-      name: data.name,
-      description: data.description ?? null,
-      valueType: data.valueType,
-      amount: data.valueType === "STANDARD" ? (data.amount ?? 0) : 0,
-      assignmentType: data.assignmentType,
-      frequency: data.frequency,
-      monthlyMode: data.frequency === "MONTHLY" ? data.monthlyMode ?? null : null,
-      active: data.active ?? true,
-      createdById: session.user.id,
-      ...(needsAssignments && empIds.length > 0
-        ? {
-            assignments: {
-              create: data.assignments.map((a) => ({
-                tenantId,
-                employeeId: a.employeeId,
-                amount: data.valueType === "PER_EMPLOYEE" ? a.amount ?? null : null,
-              })),
-            },
-          }
-        : {}),
-    },
-    include: { assignments: true },
+  const { discount, effectiveFrom } = await serialTransaction(tenantId, async (tx) => {
+    const row = await tx.discount.create({
+      data: {
+        tenantId,
+        name: data.name,
+        description: data.description ?? null,
+        valueType: data.valueType,
+        amount: data.valueType === "STANDARD" ? (data.amount ?? 0) : 0,
+        assignmentType: data.assignmentType,
+        frequency: data.frequency,
+        monthlyMode: data.frequency === "MONTHLY" ? data.monthlyMode ?? null : null,
+        active: data.active ?? true,
+        createdById: session.user.id,
+        ...(needsAssignments && empIds.length > 0
+          ? {
+              assignments: {
+                create: data.assignments.map((a) => ({
+                  tenantId,
+                  employeeId: a.employeeId,
+                  amount: data.valueType === "PER_EMPLOYEE" ? a.amount ?? null : null,
+                })),
+              },
+            }
+          : {}),
+      },
+      include: { assignments: true },
+    });
+    const from = await saveFixedItemVersion(tx, "DISCOUNT", {
+      tenantId, itemId: row.id, previous: null, next: configOfRow(row), effectiveFrom: data.effectiveFrom, userId: session.user.id,
+    });
+    return { discount: row, effectiveFrom: from };
   });
 
   await logAudit(req, session, {
@@ -89,8 +99,8 @@ export async function POST(req: Request) {
     module: "DISCOUNTS",
     entityId: discount.id,
     entityLabel: discount.name,
-    description: `Creó el descuento "${discount.name}" (${discount.assignmentType}, ${discount.frequency})`,
-    after: { name: discount.name, amount: discount.amount, valueType: discount.valueType, assignmentType: discount.assignmentType, frequency: discount.frequency },
+    description: `Creó el descuento "${discount.name}" (${discount.assignmentType}, ${discount.frequency}), desde la quincena del ${effectiveFrom}`,
+    after: { name: discount.name, amount: discount.amount, valueType: discount.valueType, assignmentType: discount.assignmentType, frequency: discount.frequency, effectiveFrom },
   });
 
   return NextResponse.json(discount, { status: 201 });

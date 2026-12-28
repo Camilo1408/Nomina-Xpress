@@ -198,6 +198,13 @@ por su rol). PROPRIETARY y SUPERADMIN abren Usuarios del portal aunque no tengan
   `employee.tipPercent`, que es la caché de hoy. Cambiarlo recalcula solo los días desde su
   fecha hasta el siguiente cambio, en la misma transacción: todo o nada.
 - **Ajustes de pago por período.** Un `PayAdjustment` pertenece a un reporte si su `periodStart` cae dentro de `[from, to]` (anclaje en el inicio, no contención). Así un ajuste con el rango desalineado no desaparece y un reporte de varios meses los trae todos sin duplicar. Corregir sus fechas exige `pay_adjustments:edit_period` (PROPRIETARY y SUPERADMIN).
+- **Bonos y descuentos con vigencia (RN-26).** Cada quincena usa la fila de `BonusVersion` /
+  `DiscountVersion` de mayor `effectiveFrom` <= su primer día (`configForQuincena`), nunca los
+  valores de `Bonus`/`Discount`, que son el último cambio. Solo cuentan las quincenas en que el
+  empleado estuvo activo algún día. Las dos familias comparten `@/lib/fixed-item-service`:
+  escribir siempre con `saveFixedItemVersion`, dentro de la transacción que cambia la fila.
+- **Suma de horas en milisegundos enteros** (`calculatePayroll`): sumar horas con decimales hacía
+  que el orden de los registros moviera el pago 1 peso.
 - **Bonos y descuentos recurrentes en rangos largos.** `biweeklyPeriodsInRange(from, to)` descompone el rango en quincenas y el bono se aplica una vez por quincena. Un rango que no contenga ningún inicio de quincena cae al comportamiento histórico (una sola aplicación).
 - **Concursos e incentivos** (`/admin/contests`): premios financiados con un % adicional
   de las propinas. La invariante que sostiene el módulo, por día, es

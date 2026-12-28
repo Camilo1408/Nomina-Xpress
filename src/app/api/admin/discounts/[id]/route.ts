@@ -3,12 +3,17 @@ import { prisma } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { discountInputSchema } from "@/lib/discount-validation";
+import { quincenaDate } from "@/lib/bonus-validation";
+import { saveFixedItemVersion } from "@/lib/fixed-item-service";
+import { configOfRow, quincenaStart, wasActiveBefore } from "@/lib/fixed-items";
+import { serialTransaction } from "@/lib/serial-transaction";
+import { todayColombia } from "@/lib/utils";
 import { logAudit } from "@/lib/audit";
 import { sessionCan } from "@/lib/get-permissions";
 import { PERMISSIONS } from "@/lib/permission-keys";
 import { forbidden, readJsonBody, unauthorized } from "@/lib/api-response";
 
-const patchSchema = z.object({ active: z.boolean() });
+const patchSchema = z.object({ active: z.boolean(), effectiveFrom: quincenaDate.optional() });
 
 // PUT — editar descuento completo.
 export async function PUT(
@@ -49,8 +54,9 @@ export async function PUT(
   const needsAssignments =
     data.assignmentType === "SPECIFIC" || data.valueType === "PER_EMPLOYEE";
 
-  await prisma.$transaction([
-    prisma.discount.update({
+  const effectiveFrom = await serialTransaction(tenantId, async (tx) => {
+    const before = await tx.discount.findUniqueOrThrow({ where: { id }, include: { assignments: { where: { active: true } } } });
+    await tx.discount.update({
       where: { id },
       data: {
         name: data.name,
@@ -60,32 +66,34 @@ export async function PUT(
         assignmentType: data.assignmentType,
         frequency: data.frequency,
         monthlyMode: data.frequency === "MONTHLY" ? data.monthlyMode ?? null : null,
-        active: data.active ?? existing.active,
+        active: data.active ?? before.active,
       },
-    }),
-    prisma.discountAssignment.deleteMany({ where: { discountId: id } }),
-    ...(needsAssignments && empIds.length > 0
-      ? [
-          prisma.discountAssignment.createMany({
-            data: data.assignments.map((a) => ({
-              tenantId,
-              discountId: id,
-              employeeId: a.employeeId,
-              amount: data.valueType === "PER_EMPLOYEE" ? a.amount ?? null : null,
-            })),
-          }),
-        ]
-      : []),
-  ]);
+    });
+    await tx.discountAssignment.deleteMany({ where: { discountId: id } });
+    if (needsAssignments && empIds.length > 0) {
+      await tx.discountAssignment.createMany({
+        data: data.assignments.map((a) => ({
+          tenantId,
+          discountId: id,
+          employeeId: a.employeeId,
+          amount: data.valueType === "PER_EMPLOYEE" ? a.amount ?? null : null,
+        })),
+      });
+    }
+    const after = await tx.discount.findUniqueOrThrow({ where: { id }, include: { assignments: true } });
+    return saveFixedItemVersion(tx, "DISCOUNT", {
+      tenantId, itemId: id, previous: configOfRow(before), next: configOfRow(after), effectiveFrom: data.effectiveFrom, userId: session.user.id,
+    });
+  });
 
   await logAudit(req, session, {
     action: "UPDATE",
     module: "DISCOUNTS",
     entityId: id,
     entityLabel: data.name,
-    description: `Editó el descuento "${existing.name}"`,
+    description: `Editó el descuento "${existing.name}"${effectiveFrom ? `, desde la quincena del ${effectiveFrom}` : ""}`,
     before: { name: existing.name, amount: existing.amount, valueType: existing.valueType, assignmentType: existing.assignmentType, frequency: existing.frequency, active: existing.active },
-    after: { name: data.name, amount: data.amount, valueType: data.valueType, assignmentType: data.assignmentType, frequency: data.frequency },
+    after: { name: data.name, amount: data.amount, valueType: data.valueType, assignmentType: data.assignmentType, frequency: data.frequency, ...(effectiveFrom ? { effectiveFrom } : {}) },
   });
 
   return NextResponse.json({ success: true });
@@ -110,31 +118,35 @@ export async function PATCH(
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   }
 
-  const existing = await prisma.discount.findFirst({ where: { id, tenantId } });
-  const updated = await prisma.discount.updateMany({
-    where: { id, tenantId },
-    data: { active: parsed.data.active },
+  const change = await serialTransaction(tenantId, async (tx) => {
+    const row = await tx.discount.findFirst({ where: { id, tenantId }, include: { assignments: { where: { active: true } } } });
+    if (!row) return null;
+    await tx.discount.update({ where: { id }, data: { active: parsed.data.active } });
+    const previous = configOfRow(row);
+    const effectiveFrom = await saveFixedItemVersion(tx, "DISCOUNT", {
+      tenantId, itemId: id, previous, next: { ...previous, active: parsed.data.active },
+      effectiveFrom: parsed.data.effectiveFrom, userId: session.user.id,
+    });
+    return { existing: row, effectiveFrom };
   });
-  if (updated.count === 0) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
-  }
+  if (!change) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const { existing, effectiveFrom } = change;
 
   await logAudit(req, session, {
     action: parsed.data.active ? "ACTIVATE" : "DEACTIVATE",
     module: "DISCOUNTS",
     entityId: id,
-    entityLabel: existing?.name ?? id,
-    description: `${parsed.data.active ? "Activó" : "Desactivó"} el descuento "${existing?.name ?? id}"`,
-    before: { active: existing?.active },
-    after: { active: parsed.data.active },
+    entityLabel: existing.name,
+    description: `${parsed.data.active ? "Activó" : "Desactivó"} el descuento "${existing.name}"${effectiveFrom ? `, desde la quincena del ${effectiveFrom}` : ""}`,
+    before: { active: existing.active },
+    after: { active: parsed.data.active, ...(effectiveFrom ? { effectiveFrom } : {}) },
   });
 
   return NextResponse.json({ success: true });
 }
 
-// DELETE — eliminar descuento. Solo full admin.
-// Seguro: cálculo stateless, sin filas históricas que lo referencien.
-// Asignaciones se borran en cascada.
+// DELETE — eliminar descuento. Solo si ninguna quincena anterior a la actual lo aplicó: los
+// reportes se recalculan, así que borrarlo cambiaría lo que ya se pagó. Para eso se desactiva.
 export async function DELETE(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -145,19 +157,29 @@ export async function DELETE(
   const { id } = await params;
   const tenantId = session.user.tenantId;
 
-  const existing = await prisma.discount.findFirst({ where: { id, tenantId } });
-  const deleted = await prisma.discount.deleteMany({ where: { id, tenantId } });
-  if (deleted.count === 0) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const outcome = await serialTransaction(tenantId, async (tx) => {
+    const row = await tx.discount.findFirst({ where: { id, tenantId }, include: { versions: true } });
+    if (!row) return "NOT_FOUND" as const;
+    if (wasActiveBefore(row.versions, quincenaStart(todayColombia()), row)) return "HAS_HISTORY" as const;
+    await tx.discount.delete({ where: { id } });
+    return { id: row.id, name: row.name, amount: row.amount, valueType: row.valueType, assignmentType: row.assignmentType, frequency: row.frequency, active: row.active };
+  });
+  if (outcome === "NOT_FOUND") return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (outcome === "HAS_HISTORY") {
+    return NextResponse.json(
+      { error: { message: "Este descuento ya se aplicó en quincenas anteriores y eliminarlo cambiaría esos reportes. Desactívalo desde la quincena que quieras." } },
+      { status: 409 }
+    );
   }
+  const existing = outcome;
 
   await logAudit(req, session, {
     action: "DELETE",
     module: "DISCOUNTS",
     entityId: id,
-    entityLabel: existing?.name ?? id,
-    description: `Eliminó el descuento "${existing?.name ?? id}"`,
-    before: existing ?? undefined,
+    entityLabel: existing.name,
+    description: `Eliminó el descuento "${existing.name}"`,
+    before: existing,
   });
 
   return NextResponse.json({ success: true });

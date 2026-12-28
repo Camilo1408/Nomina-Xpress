@@ -23,6 +23,8 @@ export async function GET() {
         prisma.user.findFirst({ where, select: { sessionVersion: true } }),
         prisma.employeeRate.findFirst({ where }),
         prisma.employeeTipPercent.findFirst({ where }),
+        prisma.bonusVersion.findFirst({ where }),
+        prisma.discountVersion.findFirst({ where }),
       ]),
       new Promise((_, reject) => {
         reloj = setTimeout(() => reject(new Error(`la base no respondió en ${LIMITE_MS} ms`)), LIMITE_MS);
