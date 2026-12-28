@@ -61,10 +61,18 @@ export async function POST(
     _count: { _all: true },
   });
 
-  await prisma.contestItem.update({
-    where: { id: itemId },
+  // La condición va en el WHERE: entre la lectura de arriba y esta línea otra petición pudo
+  // adjudicar el ítem, y devolver esa reserva pagaría el mismo dinero dos veces.
+  const { count } = await prisma.contestItem.updateMany({
+    where: { id: itemId, tenantId, outcome: "PENDIENTE", contest: { status: { not: "CANCELADO" } } },
     data: { outcome: "DESIERTO", resolvedAt: new Date(), resolvedById: session.user.id },
   });
+  if (count === 0) {
+    return NextResponse.json(
+      { error: { message: "El ítem se acaba de resolver desde otra sesión. Actualiza la página." } },
+      { status: 409 }
+    );
+  }
 
   const changes = await recalculateTipsForRange(
     tenantId,

@@ -576,17 +576,89 @@ describe("Finalizar, adjudicar y pagar", () => {
     expect(empate.status).toBe(400);
     expect((await empate.json()).error).toMatchObject({ reason: "EMPATE" });
 
-    // Con un criterio automático la selección manual no desempata: sigue siendo EMPATE.
-    const manual = await adjudicar(c.id, ventas.id, { manualEmployeeIds: [a.luis.id] });
-    expect(manual.status).toBe(400);
-    expect((await manual.json()).error.reason).toBe("EMPATE");
     expect(await prisma.contestBonus.count()).toBe(0);
 
-    // La salida que sí existe: corregir los resultados (se permite con el concurso finalizado).
+    // Una salida es corregir los resultados (se permite con el concurso finalizado).
     await resultados(c.id, ventas.id, [{ employeeId: a.ana.id, value: 15 }, { employeeId: a.luis.id, value: 16 }]);
     const res = await adjudicar(c.id, ventas.id);
     expect(res.status).toBe(200);
     expect((await res.json()).bonuses[0].employeeId).toBe(a.luis.id);
+  });
+
+  it("un empate se resuelve eligiendo a mano, y solo entre los empatados", async () => {
+    const eva = await prisma.employee.create({ data: { tenantId: a.tenantId, name: "Eva a", hourlyRateNormal: 1, hourlyRateSpecial: 1 } });
+    const { c, ventas } = await activo();
+    await resultados(c.id, ventas.id, [
+      { employeeId: a.ana.id, value: 15 },
+      { employeeId: a.luis.id, value: 15 },
+      { employeeId: eva.id, value: 12 }, // cumple la meta, pero no está en el primer puesto
+    ]);
+    await finalizar(c.id);
+    const empate = (await (await adjudicar(c.id, ventas.id)).json()).error;
+    expect(empate.candidates.map((x: { name: string }) => x.name).sort()).toEqual(["Ana a", "Luis a"]);
+
+    for (const elegidos of [[eva.id], [a.ana.id, a.luis.id], [b.ana.id]]) {
+      const res = await adjudicar(c.id, ventas.id, { manualEmployeeIds: elegidos });
+      expect(res.status).toBe(400);
+      expect((await res.json()).error.reason).toBe("SELECCION_INVALIDA");
+    }
+    expect(await prisma.contestBonus.count()).toBe(0);
+
+    const res = await adjudicar(c.id, ventas.id, { manualEmployeeIds: [a.luis.id] });
+    expect(res.status).toBe(200);
+    const bonos = await prisma.contestBonus.findMany();
+    expect(bonos.map((x) => x.employeeId)).toEqual([a.luis.id]);
+    expect(bonos[0].totalAmount).toBe(bonos[0].reservedAmount);
+  });
+
+  it("[A5] adjudicaciones simultáneas generan un solo bono: nunca más de lo reservado", async () => {
+    const { c, ventas } = await activo();
+    await resultados(c.id, ventas.id, [{ employeeId: a.ana.id, value: 15 }]);
+    await finalizar(c.id);
+    const estados = (await Promise.all([1, 2, 3].map(() => adjudicar(c.id, ventas.id)))).map((r) => r.status).sort();
+    expect(estados).toEqual([200, 409, 409]);
+    const bonos = await prisma.contestBonus.findMany();
+    expect(bonos).toHaveLength(1);
+    expect(bonos[0].totalAmount).toBe(bonos[0].reservedAmount);
+  });
+
+  it("adjudicar y declarar desierto a la vez: solo una gana y el dinero no sale dos veces", async () => {
+    const { c, ventas } = await activo();
+    await resultados(c.id, ventas.id, [{ employeeId: a.ana.id, value: 15 }]);
+    await finalizar(c.id);
+    const [premio, vacio] = await Promise.all([adjudicar(c.id, ventas.id), desierto(c.id, ventas.id)]);
+    expect([premio.status, vacio.status].sort()).toEqual([200, 409]);
+    const { outcome } = await prisma.contestItem.findUniqueOrThrow({ where: { id: ventas.id } });
+    expect(outcome).toBe(premio.status === 200 ? "ADJUDICADO" : "DESIERTO");
+    expect(await prisma.contestBonus.count()).toBe(premio.status === 200 ? 1 : 0);
+    expect((await dia(a, D1)).porItem.Ventas === undefined).toBe(vacio.status === 200);
+  });
+
+  it("cancelar y adjudicar a la vez: no queda un bono vivo en un concurso cancelado", async () => {
+    const { c, ventas } = await activo();
+    await resultados(c.id, ventas.id, [{ employeeId: a.ana.id, value: 15 }]);
+    await finalizar(c.id);
+    await Promise.all([cancelar(c.id), adjudicar(c.id, ventas.id)]);
+    expect((await prisma.contest.findUniqueOrThrow({ where: { id: c.id } })).status).toBe("CANCELADO");
+    expect(await prisma.contestBonus.count({ where: { status: { not: "ANULADO" } } })).toBe(0);
+    expect(await prisma.contestBonusPayment.count({ where: { status: "PENDIENTE" } })).toBe(0);
+  });
+
+  it("si falla la anulación de los bonos, el concurso no queda cancelado a medias", async () => {
+    const { c, ventas } = await activo();
+    await resultados(c.id, ventas.id, [{ employeeId: a.ana.id, value: 15 }]);
+    await finalizar(c.id);
+    await adjudicar(c.id, ventas.id);
+    await prisma.$executeRawUnsafe(
+      `CREATE TRIGGER falla_anular BEFORE UPDATE OF "status" ON "ContestBonus" WHEN NEW."status" = 'ANULADO' BEGIN SELECT RAISE(ABORT, 'fallo simulado'); END`,
+    );
+    try {
+      await expect(cancelar(c.id)).rejects.toThrow();
+    } finally {
+      await prisma.$executeRawUnsafe(`DROP TRIGGER falla_anular`);
+    }
+    expect((await prisma.contest.findUniqueOrThrow({ where: { id: c.id } })).status).toBe("FINALIZADO");
+    expect(await prisma.contestBonusPayment.count({ where: { status: "PENDIENTE" } })).toBeGreaterThan(0);
   });
 
   it("criterio de selección manual: gana quien se elija entre los que alcanzaron la meta", async () => {

@@ -65,10 +65,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     );
   }
 
-  await prisma.contest.update({
-    where: { id },
+  const { count } = await prisma.contest.updateMany({
+    where: { id, tenantId, status: contest.status },
     data: { status: "FINALIZADO", finalizedAt: new Date(), finalizedById: session.user.id },
   });
+  if (count === 0) {
+    return NextResponse.json(
+      { error: { message: "El concurso cambió de estado desde otra sesión. Actualiza la página." } },
+      { status: 409 }
+    );
+  }
 
   const resumen = await prisma.contestTipReserve.aggregate({
     where: { tenantId, contestId: id, status: "RESERVADA" },

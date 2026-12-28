@@ -18,6 +18,8 @@ import {
   type WinnerMode,
 } from "@/lib/contests";
 import { summarizeItemReserves } from "@/lib/contest-service";
+import { serialTransaction } from "@/lib/serial-transaction";
+import type { Prisma } from "@/generated/prisma";
 
 // ─── Adjudicación ────────────────────────────────────────────────────────────
 
@@ -37,6 +39,13 @@ export type AwardResult =
       candidates?: { employeeId: string; value: number }[];
     };
 
+interface AwardParams {
+  tenantId: string;
+  itemId: string;
+  manualEmployeeIds?: string[];
+  assignedById?: string;
+}
+
 /**
  * Adjudica un ítem: determina el ganador o ganadores, congela los snapshots del
  * concurso en el bono y genera las cuotas de pago.
@@ -44,16 +53,19 @@ export type AwardResult =
  * El monto del premio es la suma de las reservas DIARIAS del ítem, no un
  * porcentaje del total del período: es la cifra que efectivamente se descontó a
  * los empleados.
+ *
+ * Todo ocurre en una transacción que toma el candado antes de leer: si el estado se revisa
+ * fuera, dos clics simultáneos generan dos bonos con una sola reserva.
  */
-export async function awardContestItem(params: {
-  tenantId: string;
-  itemId: string;
-  manualEmployeeIds?: string[];
-  assignedById?: string;
-}): Promise<AwardResult> {
-  const { tenantId, itemId, manualEmployeeIds, assignedById } = params;
+export function awardContestItem(params: AwardParams): Promise<AwardResult> {
+  return serialTransaction(params.tenantId, (tx) => awardInTransaction(tx, params));
+}
 
-  const item = await prisma.contestItem.findFirst({
+async function awardInTransaction(
+  tx: Prisma.TransactionClient,
+  { tenantId, itemId, manualEmployeeIds, assignedById }: AwardParams
+): Promise<AwardResult> {
+  const item = await tx.contestItem.findFirst({
     where: { id: itemId, tenantId },
     include: {
       contest: true,
@@ -98,10 +110,10 @@ export async function awardContestItem(params: {
       SIN_CALIFICADOS:
         "Ningún empleado alcanzó la meta. El ítem solo puede declararse desierto.",
       EMPATE:
-        "Hay un empate en el primer puesto. Elige manualmente al ganador o cambia el ítem a premio repartido.",
+        "Hay un empate en el primer puesto. Elige a quién premiar entre los empatados.",
       SELECCION_REQUERIDA: "El criterio es de selección manual: indica a quién premiar.",
       SELECCION_INVALIDA:
-        "La selección no es válida: incluye a alguien que no alcanzó la meta, o a varios en un ítem de ganador único.",
+        "La selección no es válida: incluye a alguien que no alcanzó la meta o no está entre los empatados, o a varios en un ítem de ganador único.",
     };
     return {
       ok: false,
@@ -114,7 +126,7 @@ export async function awardContestItem(params: {
     };
   }
 
-  const summary = (await summarizeItemReserves(tenantId, item.contestId)).get(itemId);
+  const summary = (await summarizeItemReserves(tenantId, item.contestId, tx)).get(itemId);
   const reservedAmount = summary?.reservedAmount ?? 0;
   const tipBase = summary?.tipBase ?? 0;
 
@@ -131,70 +143,66 @@ export async function awardContestItem(params: {
   const shares = splitPrizeAmong(reservedAmount, winners.length);
   const goalSnapshot = formatGoalSnapshot(item.goalValue, item.goalUnit);
 
-  const awarded = await prisma.$transaction(async (tx) => {
-    const out: AwardedBonus[] = [];
+  const awarded: AwardedBonus[] = [];
 
-    for (const [i, winner] of winners.entries()) {
-      const amount = shares[i];
-      const bonus = await tx.contestBonus.create({
+  for (const [i, winner] of winners.entries()) {
+    const amount = shares[i];
+    const bonus = await tx.contestBonus.create({
+      data: {
+        tenantId,
+        contestId: item.contestId,
+        contestItemId: item.id,
+        employeeId: winner.employeeId,
+        contestName: item.contest.name,
+        itemName: item.name,
+        goalSnapshot,
+        criteriaSnapshot: item.criteria,
+        percentSnapshot: item.percent,
+        tipBaseSnapshot: tipBase,
+        reservedAmount,
+        resultValue: winner.value,
+        periodStart: item.contest.startDate,
+        periodEnd: item.contest.endDate,
+        shareRatio: winners.length === 1 ? 1 : amount / reservedAmount,
+        totalAmount: amount,
+        paidAmount: 0,
+        status: "PENDIENTE",
+        assignedById,
+      },
+    });
+
+    const cuotas = computeInstallments(
+      amount,
+      item.contest.payoutMode as PayoutMode,
+      item.contest.endDate
+    );
+
+    for (const c of cuotas) {
+      await tx.contestBonusPayment.create({
         data: {
           tenantId,
-          contestId: item.contestId,
-          contestItemId: item.id,
+          contestBonusId: bonus.id,
           employeeId: winner.employeeId,
-          contestName: item.contest.name,
-          itemName: item.name,
-          goalSnapshot,
-          criteriaSnapshot: item.criteria,
-          percentSnapshot: item.percent,
-          tipBaseSnapshot: tipBase,
-          reservedAmount,
-          resultValue: winner.value,
-          periodStart: item.contest.startDate,
-          periodEnd: item.contest.endDate,
-          shareRatio: winners.length === 1 ? 1 : amount / reservedAmount,
-          totalAmount: amount,
-          paidAmount: 0,
+          installment: c.installment,
+          periodStart: c.periodStart,
+          periodEnd: c.periodEnd,
+          amount: c.amount,
           status: "PENDIENTE",
-          assignedById,
         },
-      });
-
-      const cuotas = computeInstallments(
-        amount,
-        item.contest.payoutMode as PayoutMode,
-        item.contest.endDate
-      );
-
-      for (const c of cuotas) {
-        await tx.contestBonusPayment.create({
-          data: {
-            tenantId,
-            contestBonusId: bonus.id,
-            employeeId: winner.employeeId,
-            installment: c.installment,
-            periodStart: c.periodStart,
-            periodEnd: c.periodEnd,
-            amount: c.amount,
-            status: "PENDIENTE",
-          },
-        });
-      }
-
-      out.push({
-        bonusId: bonus.id,
-        employeeId: winner.employeeId,
-        amount,
-        installments: cuotas,
       });
     }
 
-    await tx.contestItem.update({
-      where: { id: item.id },
-      data: { outcome: "ADJUDICADO", resolvedAt: new Date(), resolvedById: assignedById },
+    awarded.push({
+      bonusId: bonus.id,
+      employeeId: winner.employeeId,
+      amount,
+      installments: cuotas,
     });
+  }
 
-    return out;
+  await tx.contestItem.update({
+    where: { id: item.id },
+    data: { outcome: "ADJUDICADO", resolvedAt: new Date(), resolvedById: assignedById },
   });
 
   return { ok: true, bonuses: awarded, reservedAmount, tipBase };
@@ -220,19 +228,19 @@ export async function payInstallment(params: {
 }): Promise<PayResult> {
   const { tenantId, paymentId, paidById } = params;
 
-  const payment = await prisma.contestBonusPayment.findFirst({
-    where: { id: paymentId, tenantId },
-    include: { contestBonus: { select: { id: true, totalAmount: true, status: true } } },
-  });
+  return serialTransaction(tenantId, async (tx) => {
+    const payment = await tx.contestBonusPayment.findFirst({
+      where: { id: paymentId, tenantId },
+      include: { contestBonus: { select: { id: true, totalAmount: true, status: true } } },
+    });
 
-  if (!payment) {
-    return { ok: false, reason: "NO_ENCONTRADA", message: "La cuota no existe" };
-  }
-  if (payment.contestBonus.status === "ANULADO") {
-    return { ok: false, reason: "YA_PAGADA", message: "El bono está anulado" };
-  }
+    if (!payment) {
+      return { ok: false as const, reason: "NO_ENCONTRADA" as const, message: "La cuota no existe" };
+    }
+    if (payment.contestBonus.status === "ANULADO") {
+      return { ok: false as const, reason: "YA_PAGADA" as const, message: "El bono está anulado" };
+    }
 
-  return prisma.$transaction(async (tx) => {
     const { count } = await tx.contestBonusPayment.updateMany({
       where: { id: paymentId, tenantId, status: "PENDIENTE" },
       data: { status: "PAGADO", paidAt: new Date(), paidById },
@@ -282,14 +290,14 @@ export async function voidBonus(params: {
 }): Promise<{ ok: boolean; message?: string; cancelledInstallments?: number }> {
   const { tenantId, bonusId, reason } = params;
 
-  const bonus = await prisma.contestBonus.findFirst({
-    where: { id: bonusId, tenantId },
-    select: { id: true, status: true },
-  });
-  if (!bonus) return { ok: false, message: "El bono no existe" };
-  if (bonus.status === "ANULADO") return { ok: false, message: "El bono ya está anulado" };
+  return serialTransaction(tenantId, async (tx) => {
+    const bonus = await tx.contestBonus.findFirst({
+      where: { id: bonusId, tenantId },
+      select: { id: true, status: true },
+    });
+    if (!bonus) return { ok: false, message: "El bono no existe" };
+    if (bonus.status === "ANULADO") return { ok: false, message: "El bono ya está anulado" };
 
-  const result = await prisma.$transaction(async (tx) => {
     const { count } = await tx.contestBonusPayment.updateMany({
       where: { contestBonusId: bonusId, tenantId, status: "PENDIENTE" },
       data: { status: "ANULADO" },
@@ -298,10 +306,8 @@ export async function voidBonus(params: {
       where: { id: bonusId },
       data: { status: "ANULADO", voidedAt: new Date(), voidReason: reason },
     });
-    return count;
+    return { ok: true, cancelledInstallments: count };
   });
-
-  return { ok: true, cancelledInstallments: result };
 }
 
 // ─── Cierre del concurso cuando ya no queda nada por pagar ───────────────────

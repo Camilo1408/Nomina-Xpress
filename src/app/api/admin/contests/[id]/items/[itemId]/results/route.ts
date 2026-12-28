@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { contestResultsSchema } from "@/lib/contest-validation";
+import { serialTransaction } from "@/lib/serial-transaction";
 import { logAudit } from "@/lib/audit";
 import { sessionCan } from "@/lib/get-permissions";
 import { PERMISSIONS } from "@/lib/permission-keys";
@@ -80,7 +81,10 @@ export async function PUT(
     select: { employeeId: true, value: true },
   });
 
-  await prisma.$transaction(async (tx) => {
+  // El bono guarda el resultado con el que se ganó: no puede cambiar mientras se adjudica.
+  const saved = await serialTransaction(tenantId, async (tx) => {
+    const pending = await tx.contestItem.count({ where: { id: itemId, tenantId, outcome: "PENDIENTE" } });
+    if (pending === 0) return false;
     for (const r of parsed.data.results) {
       await tx.contestItemResult.upsert({
         where: { contestItemId_employeeId: { contestItemId: itemId, employeeId: r.employeeId } },
@@ -105,7 +109,14 @@ export async function PUT(
     await tx.contestItemResult.deleteMany({
       where: { tenantId, contestItemId: itemId, employeeId: { notIn: empIds } },
     });
+    return true;
   });
+  if (!saved) {
+    return NextResponse.json(
+      { error: { message: "El ítem se acaba de resolver; sus resultados no se pueden cambiar" } },
+      { status: 409 }
+    );
+  }
 
   const results = await prisma.contestItemResult.findMany({
     where: { tenantId, contestItemId: itemId },

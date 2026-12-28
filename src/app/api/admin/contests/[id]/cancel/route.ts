@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { cancelSchema } from "@/lib/contest-validation";
 import { recalculateTipsForRange } from "@/lib/contest-service";
+import { serialTransaction } from "@/lib/serial-transaction";
 import { canTransition, type ContestStatus } from "@/lib/contests";
 import { logAudit } from "@/lib/audit";
 import { sessionCan } from "@/lib/get-permissions";
@@ -49,60 +50,60 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     );
   }
 
-  const bonosPagados = await prisma.contestBonus.count({
-    where: { tenantId, contestId: id, paidAmount: { gt: 0 } },
-  });
-  if (bonosPagados > 0) {
-    return NextResponse.json(
-      {
-        error: {
-          message:
-            `No se puede cancelar: ${bonosPagados} bono(s) de este concurso ya tienen pagos registrados. ` +
-            `Anula los bonos primero si de verdad hay que revertirlo.`,
-        },
+  // Estado, bonos y cuotas en una sola transacción: un fallo a la mitad, o una adjudicación
+  // simultánea, dejaría un bono cobrable en un concurso cuya reserva ya se devolvió.
+  const result = await serialTransaction(tenantId, async (tx) => {
+    const { status } = await tx.contest.findUniqueOrThrow({ where: { id }, select: { status: true } });
+    if (!canTransition(status as ContestStatus, "CANCELADO")) {
+      return { error: `No se puede cancelar un concurso ${status}` };
+    }
+
+    const bonosPagados = await tx.contestBonus.count({
+      where: { tenantId, contestId: id, paidAmount: { gt: 0 } },
+    });
+    if (bonosPagados > 0) {
+      return {
+        error:
+          `No se puede cancelar: ${bonosPagados} bono(s) de este concurso ya tienen pagos registrados. ` +
+          `Anula los bonos primero si de verdad hay que revertirlo.`,
+      };
+    }
+
+    const antes = await tx.contestTipReserve.aggregate({
+      where: { tenantId, contestId: id, status: "RESERVADA" },
+      _sum: { amount: true },
+      _count: { _all: true },
+    });
+
+    await tx.contest.update({
+      where: { id },
+      data: {
+        status: "CANCELADO",
+        cancelledAt: new Date(),
+        cancelledById: session.user.id,
+        cancelReason: parsed.data.reason,
       },
-      { status: 409 }
-    );
+    });
+
+    // Anular los bonos que existieran (sin pagos: se acaba de verificar).
+    await tx.contestBonusPayment.updateMany({
+      where: { tenantId, contestBonus: { contestId: id }, status: "PENDIENTE" },
+      data: { status: "ANULADO" },
+    });
+    const { count: anulados } = await tx.contestBonus.updateMany({
+      where: { tenantId, contestId: id, status: { not: "ANULADO" } },
+      data: {
+        status: "ANULADO",
+        voidedAt: new Date(),
+        voidReason: `Concurso cancelado: ${parsed.data.reason}`,
+      },
+    });
+    return { antes, anulados };
+  });
+  if ("error" in result) {
+    return NextResponse.json({ error: { message: result.error } }, { status: 409 });
   }
-
-  const antes = await prisma.contestTipReserve.aggregate({
-    where: { tenantId, contestId: id, status: "RESERVADA" },
-    _sum: { amount: true },
-    _count: { _all: true },
-  });
-
-  await prisma.contest.update({
-    where: { id },
-    data: {
-      status: "CANCELADO",
-      cancelledAt: new Date(),
-      cancelledById: session.user.id,
-      cancelReason: parsed.data.reason,
-    },
-  });
-
-  // Anular los bonos que existieran (solo pueden estar sin pagos, ya se verificó).
-  const bonos = await prisma.contestBonus.findMany({
-    where: { tenantId, contestId: id, status: { not: "ANULADO" } },
-    select: { id: true },
-  });
-  if (bonos.length > 0) {
-    const ids = bonos.map((b) => b.id);
-    await prisma.$transaction([
-      prisma.contestBonusPayment.updateMany({
-        where: { contestBonusId: { in: ids }, status: "PENDIENTE" },
-        data: { status: "ANULADO" },
-      }),
-      prisma.contestBonus.updateMany({
-        where: { id: { in: ids } },
-        data: {
-          status: "ANULADO",
-          voidedAt: new Date(),
-          voidReason: `Concurso cancelado: ${parsed.data.reason}`,
-        },
-      }),
-    ]);
-  }
+  const { antes, anulados } = result;
 
   const changes = await recalculateTipsForRange(
     tenantId,
@@ -121,7 +122,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     description:
       `Canceló el concurso "${contest.name}" (${parsed.data.reason}). ` +
       `Se devolvieron ${devuelto} a los empleados recalculando ${changes.length} día(s) de propinas` +
-      (bonos.length > 0 ? `; se anularon ${bonos.length} bono(s)` : ""),
+      (anulados > 0 ? `; se anularon ${anulados} bono(s)` : ""),
     before: {
       status: contest.status,
       reservedAmount: antes._sum.amount ?? 0,
@@ -132,7 +133,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       reason: parsed.data.reason,
       refunded: devuelto,
       recalculatedDays: changes,
-      voidedBonuses: bonos.length,
+      voidedBonuses: anulados,
     },
   });
 
@@ -141,6 +142,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     status: "CANCELADO",
     refunded: devuelto,
     changes,
-    voidedBonuses: bonos.length,
+    voidedBonuses: anulados,
   });
 }
