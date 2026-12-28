@@ -34,6 +34,9 @@ export function ResultsModal({
   const [values, setValues] = useState<Record<string, string>>({});
   const [achieved, setAchieved] = useState<Record<string, string>>({});
   const [manualIds, setManualIds] = useState<string[]>([]);
+  // Empatados en el primer puesto: el servidor los devuelve y aquí se elige a uno.
+  const [tied, setTied] = useState<{ employeeId: string; name: string }[]>([]);
+  const [tieWinner, setTieWinner] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -90,20 +93,27 @@ export function ResultsModal({
     setSaving(false);
     const data = await res.json().catch(() => null);
     if (!res.ok) return toast.error(data?.error?.message ?? "No se pudieron guardar los resultados");
+    setTied([]);
+    setTieWinner("");
     toast.success(`${results.length} resultado(s) guardados · ${data?.qualifiedCount ?? 0} alcanzan la meta`);
     onSaved();
   }
 
   async function adjudicar() {
+    const elegidos = tieWinner ? [tieWinner] : manualIds;
     setSaving(true);
     const res = await fetch(`/api/admin/contests/${contestId}/items/${item.id}/award`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(manualIds.length > 0 ? { manualEmployeeIds: manualIds } : {}),
+      body: JSON.stringify(elegidos.length > 0 ? { manualEmployeeIds: elegidos } : {}),
     });
     setSaving(false);
     const data = await res.json().catch(() => null);
     if (!res.ok) {
+      if (data?.error?.reason === "EMPATE") {
+        setTied(data.error.candidates ?? []);
+        setTieWinner("");
+      }
       toast.error(data?.error?.message ?? "No se pudo adjudicar");
       return;
     }
@@ -207,6 +217,23 @@ export function ResultsModal({
                 {usaFecha && " Sin fecha de logro, un empleado no compite en este criterio."}
               </p>
 
+              {tied.length > 0 && (
+                <fieldset className="rounded-lg border border-[#C1643F] bg-[#C1643F]/5 p-3 space-y-2">
+                  <legend className="px-1 text-sm font-medium text-[#2C1F15]">
+                    Empate en el primer puesto: ¿quién recibe el premio?
+                  </legend>
+                  {tied.map((t) => (
+                    <label key={t.employeeId} className="flex items-center gap-2 text-sm text-[#2C1F15]">
+                      <input type="radio" name="desempate" value={t.employeeId}
+                        checked={tieWinner === t.employeeId}
+                        onChange={() => setTieWinner(t.employeeId)}
+                        className="accent-[#C1643F]" />
+                      {t.name}
+                    </label>
+                  ))}
+                </fieldset>
+              )}
+
               {contestStatus !== "FINALIZADO" && (
                 <p className="text-xs text-[#A08878] italic">
                   El concurso debe estar FINALIZADO para poder adjudicar. Mientras tanto puedes
@@ -226,7 +253,7 @@ export function ResultsModal({
                 {saving ? "Guardando..." : "Guardar resultados"}
               </Button>
               <Button onClick={adjudicar}
-                disabled={saving || loading || contestStatus !== "FINALIZADO" || califican.length === 0}
+                disabled={saving || loading || contestStatus !== "FINALIZADO" || califican.length === 0 || (tied.length > 0 && !tieWinner)}
                 className="bg-[#C1643F] hover:bg-[#A8522F] text-[#FAF7F2] gap-1.5">
                 <Trophy className="w-4 h-4" /> Adjudicar premio
               </Button>

@@ -347,7 +347,7 @@ export interface ResolveWinnersInput {
   goalValue: number;
   winnerMode: WinnerMode;
   results: ContestResultInput[];
-  /** Solo para criteria = SELECCION_MANUAL */
+  /** Elegidos a mano: con criteria = SELECCION_MANUAL, o para desempatar un ganador único. */
   manualEmployeeIds?: string[];
 }
 
@@ -390,7 +390,7 @@ function rankKey(r: ContestResultInput, criteria: ContestCriteria): number {
  * - Solo compiten quienes ALCANZAN la meta. Si nadie lo hace, el ítem es DESIERTO
  *   y su reserva se devuelve a los empleados vía recálculo.
  * - GANADOR_UNICO se lleva todo. Si hay empate en el primer puesto, el sistema NO
- *   elige: devuelve EMPATE y exige selección manual.
+ *   elige: devuelve EMPATE con los empatados y se elige a mano a uno de ellos.
  * - REPARTIDO divide el premio entre TODOS los que cumplieron la meta.
  */
 export function resolveWinners(input: ResolveWinnersInput): ResolveWinnersResult {
@@ -430,6 +430,13 @@ export function resolveWinners(input: ResolveWinnersInput): ResolveWinnersResult
   const tied = qualified.filter((q) => rankKey(q, criteria) === bestKey);
 
   if (tied.length > 1) {
+    const picked = [...new Set(manualEmployeeIds ?? [])];
+    if (picked.length > 0) {
+      const winner = picked.length === 1 ? tied.find((t) => t.employeeId === picked[0]) : undefined;
+      return winner
+        ? { ok: true, winners: [winner] }
+        : { ok: false, reason: "SELECCION_INVALIDA", candidates: tied };
+    }
     return { ok: false, reason: "EMPATE", candidates: tied };
   }
   return { ok: true, winners: tied };

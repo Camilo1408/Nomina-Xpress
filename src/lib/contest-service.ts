@@ -334,9 +334,10 @@ export interface ItemReserveSummary {
  */
 export async function summarizeItemReserves(
   tenantId: string,
-  contestId: string
+  contestId: string,
+  db: Prisma.TransactionClient = prisma
 ): Promise<Map<string, ItemReserveSummary>> {
-  const reserves = await prisma.contestTipReserve.findMany({
+  const reserves = await db.contestTipReserve.findMany({
     where: { tenantId, contestId, status: "RESERVADA" },
     select: { contestItemId: true, tipTotalAmount: true, amount: true },
   });

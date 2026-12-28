@@ -48,8 +48,16 @@ export async function POST(
 
   if (!result.ok) {
     const status = result.reason === "ESTADO_INVALIDO" ? 409 : 400;
+    const people = await prisma.employee.findMany({
+      where: { tenantId, id: { in: result.candidates?.map((c) => c.employeeId) ?? [] } },
+      select: { id: true, name: true },
+    });
+    const candidates = result.candidates?.map((c) => ({
+      ...c,
+      name: people.find((p) => p.id === c.employeeId)?.name ?? "Personal",
+    }));
     return NextResponse.json(
-      { error: { message: result.message, reason: result.reason, candidates: result.candidates } },
+      { error: { message: result.message, reason: result.reason, candidates } },
       { status }
     );
   }
