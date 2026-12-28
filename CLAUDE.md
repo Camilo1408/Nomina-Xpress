@@ -132,12 +132,13 @@ usuarios existen. El **límite de intentos** está en `src/lib/login-throttle.ts
 tabla `LoginThrottle` (sin `tenantId`: el intento ocurre antes de conocer el tenant):
 5 fallos por usuario+IP, 20 por usuario o 15 por IP (contra cualquier usuario) en 15 min
 bloquean 15, 30 y luego 60 min. Un login correcto borra los contadores del usuario, **no el
-de la IP**; el bloqueo por IP no se desbloquea desde Usuarios (vence solo). Si esa
+de la IP**; desbloquear desde Usuarios sí libera las IP desde las que falló. Si esa
 tabla falla, el login sigue sin límite (falla abierta, queda en el log). PROPRIETARY y
 SUPERADMIN desbloquean y restablecen contraseñas desde Usuarios del portal
 (`POST /api/admin/users/[id]/unlock`). **Toda ruta que cambie una contraseña debe llamar
-`clearLoginLock(username)`.** Las contraseñas nuevas exigen 10 caracteres
-(`newPasswordSchema` de `src/lib/password-policy.ts`).
+`clearLoginLock(username)`**, y toda ruta que pida la contraseña actual la comprueba con
+`rejectWrongPassword()` (`src/lib/current-password.ts`), que usa los mismos contadores.
+Las contraseñas nuevas exigen 10 caracteres (`newPasswordSchema` de `src/lib/password-policy.ts`).
 
 ### Techo de delegación (RN-20)
 

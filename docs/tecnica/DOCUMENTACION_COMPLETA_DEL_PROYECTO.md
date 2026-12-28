@@ -139,6 +139,8 @@ export const prisma = new PrismaClient({ adapter });
 - Un usuario desactivado no tiene permisos efectivos aunque su token siga vivo.
 - `src/lib/auth.ts` exporta `handlers`, `auth`, `signIn`, `signOut`.
 - El login/logout/intentos fallidos quedan registrados en auditoría.
+- Cambiar las credenciales propias pide la contraseña actual, con el mismo límite de intentos
+  que el inicio de sesión (`src/lib/current-password.ts`; responde `429` si está bloqueado).
 - Los **permisos de inventario se refrescan en cada request** (no se congelan en el JWT
   de login), para que el toggle de acceso y la matriz granular queden sincronizados.
 

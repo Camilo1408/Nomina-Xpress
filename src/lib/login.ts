@@ -6,6 +6,7 @@ import { recordAudit, getClientInfo } from "@/lib/audit";
 import {
   checkLock,
   clearThrottle,
+  failOpen,
   prismaThrottleStore,
   registerFailure,
   throttleKeys,
@@ -28,19 +29,6 @@ let dummyHash: Promise<string> | null = null;
 function getDummyHash(): Promise<string> {
   dummyHash ??= bcrypt.hash(randomBytes(32).toString("hex"), 12);
   return dummyHash;
-}
-
-/**
- * Si la tabla de intentos falla (p. ej. la migración aún no corrió en esa base),
- * el login sigue funcionando sin límite: dejar a todos fuera es peor. Queda en el log.
- */
-async function failOpen<T>(label: string, fn: () => Promise<T>, fallback: T): Promise<T> {
-  try {
-    return await fn();
-  } catch (err) {
-    console.error(`[login-throttle] ${label}: sin límite de intentos para este request`, err);
-    return fallback;
-  }
 }
 
 type Deps = { store?: ThrottleStore; now?: () => Date };
