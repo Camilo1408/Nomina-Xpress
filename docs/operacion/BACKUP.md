@@ -76,6 +76,11 @@ Guárdala en un gestor de contraseñas; sin ella el backup cifrado es irrecupera
 > un secret después de guardarlo) y se generó una nueva. Las copias anteriores a la
 > ejecución `42074043553` (2026-11-05 17:24 UTC) **no se pueden descifrar**. Ese es el primer backup restaurable con la frase nueva.
 
+> **Cambio del 2026-12-28:** la frase del 5 de noviembre no se encontró al hacer el simulacro y se
+> generó otra. Las copias anteriores a la ejecución `52247634726` (2026-12-28 07:25 UTC) solo se
+> abren con la frase vieja, si aparece. Al cambiarla, comprueba **antes** de tocar el secret que la
+> nueva quedó guardada en el gestor.
+
 ### Rotar la passphrase
 
 En PowerShell: genera 256 bits aleatorios, los guarda como secret y los copia al
@@ -173,4 +178,5 @@ Cada 90 días. Un backup que nunca se restauró no está verificado.
 | Fecha | Ejecución del backup | Resultado | Duración del script | Total |
 |---|---|---|---|---|
 | 2026-11-05 | `42074043553` | Correcto (a mano, antes de existir el script) | no se midió | no se midió |
-| **vence 2027-02-03** | | | | |
+| 2026-12-28 | `52247634726` | Correcto | 0,3 s | 3 s, sin contar buscar la clave |
+| **vence 2027-03-28** | | | | |
