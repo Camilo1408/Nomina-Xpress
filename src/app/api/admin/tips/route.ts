@@ -2,8 +2,9 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getPeriodForDate } from "@/lib/tips";
+import { getPeriodForDate, TipCalculationError } from "@/lib/tips";
 import { computeTipsForDate, persistTipCalculation } from "@/lib/recalculate-tips";
+import { serialTransaction } from "@/lib/serial-transaction";
 import { logAudit } from "@/lib/audit";
 import { sessionCan } from "@/lib/get-permissions";
 import { PERMISSIONS } from "@/lib/permission-keys";
@@ -71,56 +72,60 @@ export async function POST(req: Request) {
   const { date, totalAmount, notes } = parsed.data;
   const tenantId = session.user.tenantId;
 
-  // Check duplicate
-  const existing = await prisma.tipEntry.findUnique({ where: { tenantId_date: { tenantId, date } } });
-  if (existing) {
-    return NextResponse.json({ error: { message: `Ya existe un registro de propinas para ${date}` } }, { status: 409 });
-  }
-
-  // Horas del día por empleado + porcentajes de concursos activos que reservan
-  // sobre este día. Un solo punto de entrada, compartido con el recálculo.
-  let calc;
-  try {
-    ({ calc } = await computeTipsForDate(tenantId, date, totalAmount));
-  } catch (err) {
-    return NextResponse.json({ error: { message: (err as Error).message } }, { status: 400 });
-  }
-
   const { periodStart, periodEnd } = getPeriodForDate(date);
 
-  const entry = await prisma.$transaction(async (tx) => {
-    const created = await tx.tipEntry.create({
-      data: {
-        tenantId,
-        date,
-        totalAmount,
-        menaje: calc.menaje,
-        netAmount: calc.netAmount,
-        contestReserved: calc.contestReserved,
-        periodStart,
-        periodEnd,
-        notes: notes ?? null,
-      },
-    });
+  // Leer las horas y guardar el reparto van en la misma transacción: si no, unas horas
+  // registradas a la vez podrían quedar fuera del reparto del día.
+  let result;
+  try {
+    result = await serialTransaction(tenantId, async (tx) => {
+      const existing = await tx.tipEntry.findUnique({ where: { tenantId_date: { tenantId, date } }, select: { id: true } });
+      if (existing) return null;
 
-    await persistTipCalculation(tx, {
-      tenantId,
-      tipEntryId: created.id,
-      date,
-      calc,
-      reason: `Registro de propinas del ${date}`,
-    });
-
-    return tx.tipEntry.findUniqueOrThrow({
-      where: { id: created.id },
-      include: {
-        distributions: {
-          include: { employee: { select: { id: true, name: true } } },
-          orderBy: { amount: "desc" },
+      // Horas del día por empleado + porcentajes de concursos activos que reservan
+      // sobre este día. Un solo punto de entrada, compartido con el recálculo.
+      const { calc } = await computeTipsForDate(tenantId, date, totalAmount, tx);
+      const created = await tx.tipEntry.create({
+        data: {
+          tenantId,
+          date,
+          totalAmount,
+          menaje: calc.menaje,
+          netAmount: calc.netAmount,
+          contestReserved: calc.contestReserved,
+          periodStart,
+          periodEnd,
+          notes: notes ?? null,
         },
-      },
+      });
+      await persistTipCalculation(tx, {
+        tenantId,
+        tipEntryId: created.id,
+        date,
+        calc,
+        reason: `Registro de propinas del ${date}`,
+      });
+      const entry = await tx.tipEntry.findUniqueOrThrow({
+        where: { id: created.id },
+        include: {
+          distributions: {
+            include: { employee: { select: { id: true, name: true } } },
+            orderBy: { amount: "desc" },
+          },
+        },
+      });
+      return { calc, entry };
     });
-  });
+  } catch (err) {
+    if (err instanceof TipCalculationError) {
+      return NextResponse.json({ error: { message: err.message } }, { status: 400 });
+    }
+    throw err;
+  }
+  if (!result) {
+    return NextResponse.json({ error: { message: `Ya existe un registro de propinas para ${date}` } }, { status: 409 });
+  }
+  const { calc, entry } = result;
 
   const reservaTexto =
     calc.contestReserved > 0

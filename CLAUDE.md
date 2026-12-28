@@ -192,7 +192,8 @@ por su rol). PROPRIETARY y SUPERADMIN abren Usuarios del portal aunque no tengan
 - **Concursos e incentivos** (`/admin/contests`): premios financiados con un % adicional
   de las propinas. La invariante que sostiene el módulo, por día, es
   `TipEntry.totalAmount = menaje + contestReserved + netAmount`; el neto se obtiene
-  **por resta**, nunca por porcentaje, para que la suma cuadre al peso. Solo un concurso
+  **por resta**, nunca por porcentaje, para que la suma cuadre al peso, y se reparte
+  completo: los pesos que sobran al redondear van a las fracciones mayores. Solo un concurso
   `ACTIVO` reserva; al `FINALIZAR` su reserva se congela (`fixedAmount`) y ya no la mueve
   un recálculo posterior. Cancelar un concurso o declarar un ítem desierto **no tienen
   código propio**: cambian el estado y recalculan, la reserva queda `DEVUELTA` y el dinero

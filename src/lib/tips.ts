@@ -2,6 +2,9 @@ import { TIP_CONTEST_MAX_PERCENT } from "@/lib/contests";
 
 export const MENAJE_PERCENT = 0.1;
 
+/** El día no se puede repartir con estos datos: es un aviso para quien lo registra. */
+export class TipCalculationError extends Error {}
+
 export interface TipEmployeeInput {
   id: string;
   name: string;
@@ -52,6 +55,29 @@ export interface TipCalculation {
 }
 
 /**
+ * Reparte `net` pesos enteros en proporción a `weights`, sin perder ni inventar ninguno.
+ *
+ * Cada parte se redondea hacia abajo y los pesos que sobran van, de uno en uno, a quienes
+ * tenían la mayor fracción (método del resto mayor). Los empates se resuelven por `id`, para
+ * que recalcular un día dé siempre lo mismo. Nadie queda a un peso o más de su parte exacta.
+ */
+function splitExactly(net: number, weights: Array<{ id: string; weight: number }>): Map<string, number> {
+  const total = weights.reduce((s, w) => s + w.weight, 0);
+  if (total <= 0) return new Map();
+  const parts = weights.map(({ id, weight }) => {
+    const exact = (net * weight) / total;
+    return { id, amount: Math.floor(exact), rest: exact - Math.floor(exact) };
+  });
+  let left = Math.floor(net) - parts.reduce((s, p) => s + p.amount, 0);
+  for (const p of [...parts].sort((a, b) => b.rest - a.rest || (a.id < b.id ? -1 : 1))) {
+    if (left <= 0) break;
+    p.amount += 1;
+    left -= 1;
+  }
+  return new Map(parts.map((p) => [p.id, p.amount]));
+}
+
+/**
  * Reparte las propinas brutas de UN día.
  *
  * Invariante que este cálculo garantiza siempre, al peso:
@@ -60,7 +86,8 @@ export interface TipCalculation {
  *
  * Cada reserva se redondea de forma independiente y `netAmount` se obtiene por
  * RESTA, nunca aplicando un porcentaje. Así la suma de las partes es exacta pase
- * lo que pase con el redondeo: no se pierde ni se inventa un peso.
+ * lo que pase con el redondeo: no se pierde ni se inventa un peso. El neto se reparte
+ * completo entre quienes participan (ver `splitExactly`).
  *
  * @param deductions Porcentajes de concursos activos ese día. Con la lista vacía
  *   —el valor por defecto— el resultado es idéntico al del sistema antes de que
@@ -77,12 +104,12 @@ export function calculateTips(
   let totalPercent = 0;
   for (const d of deductions) {
     if (!Number.isFinite(d.percent) || d.percent < 0) {
-      throw new Error(
+      throw new TipCalculationError(
         `Porcentaje inválido para el ítem ${d.contestItemId}: ${d.percent}`
       );
     }
     if (seen.has(d.contestItemId)) {
-      throw new Error(`Ítem de concurso duplicado en el cálculo: ${d.contestItemId}`);
+      throw new TipCalculationError(`Ítem de concurso duplicado en el cálculo: ${d.contestItemId}`);
     }
     seen.add(d.contestItemId);
     totalPercent += d.percent;
@@ -92,7 +119,7 @@ export function calculateTips(
   // concurso. Nunca debe llegarse aquí con un exceso, pero si pasara es mejor
   // fallar que descontar de más a los empleados.
   if (Math.round(totalPercent * 100) / 100 > TIP_CONTEST_MAX_PERCENT) {
-    throw new Error(
+    throw new TipCalculationError(
       `Las reservas de concurso suman ${totalPercent}%, por encima del tope del ${TIP_CONTEST_MAX_PERCENT}%`
     );
   }
@@ -105,7 +132,7 @@ export function calculateTips(
 
   const netAmount = totalAmount - menaje - contestReserved;
   if (netAmount < 0) {
-    throw new Error(
+    throw new TipCalculationError(
       `El descuento total (menaje ${menaje} + concursos ${contestReserved}) supera las propinas del día (${totalAmount})`
     );
   }
@@ -118,13 +145,18 @@ export function calculateTips(
   const totalEffective = withEffective.reduce((s, e) => s + e.effectiveHours, 0);
   const ratePerHour = totalEffective > 0 ? netAmount / totalEffective : 0;
 
+  const amounts = splitExactly(
+    netAmount,
+    withEffective.map((e) => ({ id: e.id, weight: e.effectiveHours }))
+  );
+
   const distributions: TipDistributionResult[] = withEffective.map((e) => ({
     employeeId: e.id,
     employeeName: e.name,
     hoursWorked: e.hoursWorked,
     tipPercent: e.tipPercent,
     effectiveHours: Math.round(e.effectiveHours * 100) / 100,
-    amount: Math.round(e.effectiveHours * ratePerHour),
+    amount: amounts.get(e.id) ?? 0,
   }));
 
   return {

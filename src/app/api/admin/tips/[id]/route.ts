@@ -3,6 +3,8 @@ import { prisma } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { computeTipsForDate, persistTipCalculation } from "@/lib/recalculate-tips";
+import { TipCalculationError } from "@/lib/tips";
+import { serialTransaction } from "@/lib/serial-transaction";
 import { logAudit } from "@/lib/audit";
 import { sessionCan } from "@/lib/get-permissions";
 import { PERMISSIONS } from "@/lib/permission-keys";
@@ -38,37 +40,36 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   // Si el total nuevo no alcanza para cubrir el menaje más lo ya congelado por un
   // concurso finalizado, computeTipsForDate lanza y la edición se rechaza en vez
   // de dejar un neto negativo.
-  let calc;
+  let result;
   try {
-    ({ calc } = await computeTipsForDate(tenantId, existing.date, totalAmount));
-  } catch (err) {
-    return NextResponse.json({ error: { message: (err as Error).message } }, { status: 400 });
-  }
-
-  const fresh = await prisma.$transaction(async (tx) => {
-    await tx.tipEntry.update({
-      where: { id },
-      data: { totalAmount, notes: notes ?? null },
-    });
-
-    await persistTipCalculation(tx, {
-      tenantId,
-      tipEntryId: id,
-      date: existing.date,
-      calc,
-      reason: `Edición de las propinas del ${existing.date}`,
-    });
-
-    return tx.tipEntry.findUniqueOrThrow({
-      where: { id },
-      include: {
-        distributions: {
-          include: { employee: { select: { id: true, name: true } } },
-          orderBy: { amount: "desc" },
+    result = await serialTransaction(tenantId, async (tx) => {
+      const { calc } = await computeTipsForDate(tenantId, existing.date, totalAmount, tx);
+      await tx.tipEntry.update({ where: { id }, data: { totalAmount, notes: notes ?? null } });
+      await persistTipCalculation(tx, {
+        tenantId,
+        tipEntryId: id,
+        date: existing.date,
+        calc,
+        reason: `Edición de las propinas del ${existing.date}`,
+      });
+      const fresh = await tx.tipEntry.findUniqueOrThrow({
+        where: { id },
+        include: {
+          distributions: {
+            include: { employee: { select: { id: true, name: true } } },
+            orderBy: { amount: "desc" },
+          },
         },
-      },
+      });
+      return { calc, fresh };
     });
-  });
+  } catch (err) {
+    if (err instanceof TipCalculationError) {
+      return NextResponse.json({ error: { message: err.message } }, { status: 400 });
+    }
+    throw err;
+  }
+  const { calc, fresh } = result;
 
   await logAudit(req, session, {
     action: "UPDATE",
