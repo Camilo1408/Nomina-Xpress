@@ -4,14 +4,14 @@
 // Es lento: corre cada semana y a demanda (.github/workflows/mutacion.yml), no en cada PR.
 // Por módulo:  MODULO=nomina npm run test:mutation
 const MODULOS = {
-  nomina: ["src/lib/payroll.ts", "src/lib/discounts.ts", "src/lib/bonuses.ts", "src/lib/payroll-report.ts"],
+  nomina: ["src/lib/payroll.ts", "src/lib/discounts.ts", "src/lib/bonuses.ts", "src/lib/fixed-items.ts", "src/lib/fixed-item-service.ts", "src/lib/payroll-report.ts"],
   propinas: ["src/lib/tips.ts", "src/lib/recalculate-tips.ts"],
   historial: ["src/lib/employee-history.ts"],
   permisos: ["src/lib/get-permissions.ts", "src/lib/delegation.ts", "src/lib/session-guard.ts"],
 };
 // Puntuación mínima por módulo: algo menos que lo medido el 27/12/2026. Los mutantes que quedan
 // vivos no cambian un pago ni un permiso (textos de menús, columnas de más, condiciones repetidas).
-const MINIMO = { nomina: 88, propinas: 92, historial: 97, permisos: 96 };
+const MINIMO = { nomina: 92, propinas: 92, historial: 97, permisos: 96 };
 const modulo = process.env.MODULO;
 if (modulo && !MODULOS[modulo]) throw new Error(`MODULO debe ser uno de: ${Object.keys(MODULOS).join(", ")}`);
 

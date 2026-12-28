@@ -105,6 +105,36 @@ describe.each(familias)("Vigencia de $nombre", ({ signo, list, item, linea, tota
     expect(await aplicado(NOV2)).toBe(50_000);
   });
 
+  it("adelantar un cambio programado, sin cambiar el valor, lo aplica desde la nueva quincena", async () => {
+    const id = await crear({ effectiveFrom: NOV1.from });
+    await editar(id, { amount: 90_000, effectiveFrom: DIC2.from });
+    await editar(id, { amount: 90_000, effectiveFrom: DIC1.from });
+    expect(await versiones()).toEqual([NOV1.from, DIC1.from]);
+    expect([await aplicado(NOV2), await aplicado(DIC1), await aplicado(DIC2)]).toEqual([50_000, 90_000, 90_000]);
+  });
+
+  it("guardar sin cambios desde una quincena posterior no toca el historial", async () => {
+    const id = await crear({ effectiveFrom: NOV1.from });
+    await editar(id, { amount: 80_000, effectiveFrom: NOV2.from });
+    await prisma.auditLog.deleteMany();
+    await editar(id, { amount: 80_000, effectiveFrom: DIC1.from });
+    await editar(id, { amount: 80_000, effectiveFrom: NOV2.from });
+    expect(await versiones()).toEqual([NOV1.from, NOV2.from]);
+    // La auditoría no anuncia una vigencia que no cambió.
+    for (const log of await prisma.auditLog.findMany()) expect(log.description).not.toContain("desde la quincena");
+  });
+
+  it("quien ingresa a mitad de quincena lo recibe si el reporte llega a su ingreso", async () => {
+    await crear({ effectiveFrom: OCT2.from });
+    await prisma.employeeActivePeriod.deleteMany({ where: { employeeId: a.ana.id } });
+    await prisma.employeeActivePeriod.create({ data: { tenantId: a.tenantId, employeeId: a.ana.id, startDate: "2026-11-15", endDate: "2026-12-16" } });
+    // Primer y último día de una quincena: cuentan las cuatro que tocó, y solo esas.
+    expect([await aplicado(OCT2), await aplicado(NOV1), await aplicado(NOV2), await aplicado(DIC1), await aplicado(DIC2)]).toEqual([0, 50_000, 50_000, 50_000, 50_000]);
+    expect(await aplicado(TODO)).toBe(4 * 50_000);
+    expect(await aplicado({ from: OCT2.from, to: "2026-11-14" })).toBe(0);
+    expect(await aplicado({ from: OCT2.from, to: "2026-11-15" })).toBe(50_000);
+  });
+
   it("un cambio con fecha anterior reemplaza los que había después", async () => {
     const id = await crear({ effectiveFrom: OCT2.from });
     await editar(id, { amount: 80_000, effectiveFrom: DIC1.from });
