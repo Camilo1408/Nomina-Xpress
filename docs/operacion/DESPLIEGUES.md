@@ -47,7 +47,8 @@ Convención para flags futuros: `NEXT_PUBLIC_FEATURE_*` (cliente) / sin prefijo
    Si el release trae un cambio de esquema, su script se corre en la BD del demo
    **antes del merge** y en la de cada cliente **antes de promoverlo** (ver
    [Cambios de esquema](#cambios-de-esquema-bd)).
-3. Promover un cliente al último `main`:
+3. Promover un cliente al último `main`. Espera a que termine el CI de `main`: la rama del
+   cliente rechaza un commit que no haya pasado los cuatro jobs ([PROTECCION-RAMAS.md](PROTECCION-RAMAS.md)).
    ```bash
    git checkout client/cucina-fiori
    git merge --ff-only main
@@ -85,6 +86,7 @@ Convención para flags futuros: `NEXT_PUBLIC_FEATURE_*` (cliente) / sin prefijo
    que toman cada clave de `NX_PASSWORD_<USUARIO>` o la generan al azar y la muestran
    una sola vez (`scripts/lib/credentials.mjs`). Nunca escribir contraseñas en el código.
 3. Crear la rama puntero: `git branch client/<cliente> main && git push -u origin client/<cliente>`.
+   Protégela con los pasos de [PROTECCION-RAMAS.md](PROTECCION-RAMAS.md), sección 2.
 4. Crear el proyecto en Vercel enlazado a este repo; **Production Branch = `client/<cliente>`**.
 5. Definir sus Environment Variables (matriz de arriba); activar/desactivar flags según necesidad.
 6. Deploy inicial y verificación.
