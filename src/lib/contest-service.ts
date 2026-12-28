@@ -13,6 +13,7 @@ import {
   type ContestStatus,
 } from "@/lib/contests";
 import type { ContestDeduction } from "@/lib/tips";
+import type { Prisma } from "@/generated/prisma";
 
 // ─── Resolución de deducciones de un día ─────────────────────────────────────
 
@@ -36,10 +37,11 @@ import type { ContestDeduction } from "@/lib/tips";
  */
 export async function resolveContestDeductionsForDate(
   tenantId: string,
-  date: string
+  date: string,
+  db: Prisma.TransactionClient = prisma
 ): Promise<ContestDeduction[]> {
   const [frozen, live] = await Promise.all([
-    prisma.contestTipReserve.findMany({
+    db.contestTipReserve.findMany({
       where: {
         tenantId,
         date,
@@ -52,7 +54,7 @@ export async function resolveContestDeductionsForDate(
       select: { contestId: true, contestItemId: true, percent: true, amount: true },
       orderBy: { createdAt: "asc" },
     }),
-    prisma.contestItem.findMany({
+    db.contestItem.findMany({
       where: {
         tenantId,
         outcome: "PENDIENTE",

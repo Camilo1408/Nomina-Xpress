@@ -7,33 +7,23 @@ import { recalculateTipForDate } from "@/lib/recalculate-tips";
 import { logAudit } from "@/lib/audit";
 import { sessionCan } from "@/lib/get-permissions";
 import { PERMISSIONS } from "@/lib/permission-keys";
-import { validateShiftWindow, sumDailyHours, MAX_DAILY_HOURS } from "@/lib/shift-times";
+import { validateShiftWindow } from "@/lib/shift-times";
+import { serialTransaction } from "@/lib/serial-transaction";
+import { findTimeEntryConflict, isCalendarDate, isDateTime } from "@/lib/time-entry-rules";
 import { forbidden, readJsonBody, unauthorized } from "@/lib/api-response";
 import { inactiveDaysError } from "@/lib/employee-activity";
 
+const dateTime = z.string().refine(isDateTime, "Hora inválida");
+
 const updateSchema = z.object({
   employeeId: z.string().min(1).optional(),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  checkIn: z.string().optional(),
-  checkOut: z.string().nullable().optional(),
-  checkIn2: z.string().nullable().optional(),
-  checkOut2: z.string().nullable().optional(),
+  date: z.string().refine(isCalendarDate, "Fecha inválida").optional(),
+  checkIn: dateTime.optional(),
+  checkOut: dateTime.or(z.literal("")).nullable().optional(),
+  checkIn2: dateTime.or(z.literal("")).nullable().optional(),
+  checkOut2: dateTime.or(z.literal("")).nullable().optional(),
   notes: z.string().nullable().optional(),
 });
-
-// Igual que en el POST: dos turnos del mismo día no pueden solaparse.
-function rangesOverlap(
-  aStart: Date,
-  aEnd: Date | null,
-  bStart: Date,
-  bEnd: Date | null,
-  date: string
-): boolean {
-  const dayEnd = new Date(date + "T23:59:59");
-  const effAEnd = aEnd ?? dayEnd;
-  const effBEnd = bEnd ?? dayEnd;
-  return aStart < effBEnd && bStart < effAEnd;
-}
 
 export async function PUT(
   req: Request,
@@ -87,19 +77,19 @@ export async function PUT(
   }
 
   // Validar que salida > entrada fusionando valores actuales con los nuevos
-  const effectiveCheckIn = checkIn ? new Date(checkIn) : existing?.checkIn;
+  const effectiveCheckIn = checkIn ? new Date(checkIn) : existing.checkIn;
   const effectiveCheckOut =
     checkOut !== undefined
       ? checkOut ? new Date(checkOut) : null
-      : existing?.checkOut ?? null;
+      : existing.checkOut ?? null;
   const effectiveCheckIn2 =
     checkIn2 !== undefined
       ? checkIn2 ? new Date(checkIn2) : null
-      : existing?.checkIn2 ?? null;
+      : existing.checkIn2 ?? null;
   const effectiveCheckOut2 =
     checkOut2 !== undefined
       ? checkOut2 ? new Date(checkOut2) : null
-      : existing?.checkOut2 ?? null;
+      : existing.checkOut2 ?? null;
 
   const effectiveEmployeeId = employeeId ?? existing.employeeId;
   const effectiveDate = date ?? existing.date;
@@ -126,62 +116,6 @@ export async function PUT(
     }
   }
 
-  // Registros hermanos del empleado/fecha efectivos (excluye el que se edita).
-  // Se leen siempre para poder validar el tope de horas diarias.
-  const siblings = await prisma.timeEntry.findMany({
-    where: {
-      tenantId: session.user.tenantId,
-      employeeId: effectiveEmployeeId,
-      date: effectiveDate,
-      id: { not: id },
-    },
-    select: { checkIn: true, checkOut: true, checkIn2: true, checkOut2: true },
-  });
-
-  // Si el registro se mueve a otro empleado o fecha, revalidar contra el destino:
-  // mismas reglas que al crear (máx. 2 turnos/día y sin solapamiento).
-  const isMoving =
-    effectiveEmployeeId !== existing.employeeId || effectiveDate !== existing.date;
-
-  if (isMoving && effectiveCheckIn) {
-    if (siblings.length >= 2) {
-      return NextResponse.json(
-        { error: "El empleado ya tiene 2 registros para este día. El máximo permitido son 2 turnos diarios." },
-        { status: 409 }
-      );
-    }
-
-    for (const sib of siblings) {
-      if (rangesOverlap(effectiveCheckIn, effectiveCheckOut, sib.checkIn, sib.checkOut, effectiveDate)) {
-        return NextResponse.json(
-          { error: "El horario ingresado se superpone con un turno ya registrado para este empleado en esta fecha." },
-          { status: 409 }
-        );
-      }
-    }
-  }
-
-  // Tope de horas diarias por empleado: suma de todos los turnos del día.
-  if (effectiveCheckIn) {
-    const dailyTotal = sumDailyHours([
-      ...siblings,
-      {
-        checkIn: effectiveCheckIn,
-        checkOut: effectiveCheckOut,
-        checkIn2: effectiveCheckIn2,
-        checkOut2: effectiveCheckOut2,
-      },
-    ]);
-    if (dailyTotal > MAX_DAILY_HOURS) {
-      return NextResponse.json(
-        {
-          error: `El total de horas del día para este empleado superaría el máximo de ${MAX_DAILY_HOURS} h (quedaría en ${dailyTotal.toFixed(1)} h).`,
-        },
-        { status: 409 }
-      );
-    }
-  }
-
   const updateData: Record<string, unknown> = {};
   if (employeeId !== undefined) updateData.employeeId = employeeId;
   if (date !== undefined) {
@@ -194,10 +128,44 @@ export async function PUT(
   if (checkOut2 !== undefined) updateData.checkOut2 = checkOut2 ? new Date(checkOut2) : null;
   if (notes !== undefined) updateData.notes = notes;
 
-  await prisma.timeEntry.updateMany({
-    where: { id, tenantId: session.user.tenantId },
-    data: updateData,
+  const shift = {
+    checkIn: effectiveCheckIn,
+    checkOut: effectiveCheckOut,
+    checkIn2: effectiveCheckIn2,
+    checkOut2: effectiveCheckOut2,
+  };
+  const isMoving =
+    effectiveEmployeeId !== existing.employeeId || effectiveDate !== existing.date;
+  // El formulario reenvía las horas aunque solo cambie la nota. Si nada se mueve no se revisa,
+  // para que un registro viejo que ya estaba solapado siga admitiendo una nota.
+  const changesHours =
+    isMoving ||
+    (Object.keys(shift) as Array<keyof typeof shift>).some(
+      (k) => (shift[k]?.getTime() ?? null) !== (existing[k]?.getTime() ?? null)
+    );
+
+  const conflict = await serialTransaction(session.user.tenantId, async (tx) => {
+    if (changesHours) {
+      const found = await findTimeEntryConflict(tx, {
+        tenantId: session.user.tenantId,
+        employeeId: effectiveEmployeeId,
+        date: effectiveDate,
+        shift,
+        excludeId: id,
+        entersDay: isMoving,
+      });
+      if (found) return found;
+    }
+    await tx.timeEntry.updateMany({
+      where: { id, tenantId: session.user.tenantId },
+      // Si se tocaron las horas se guarda justo lo que se validó, no solo los campos enviados.
+      data: changesHours
+        ? { ...updateData, employeeId: effectiveEmployeeId, date: effectiveDate, ...shift }
+        : updateData,
+    });
+    return null;
   });
+  if (conflict) return NextResponse.json({ error: conflict.error }, { status: conflict.status });
 
   // Recalcular propinas en la fecha nueva (y en la vieja si cambió)
   const newDate = (date ?? existing?.date)!;

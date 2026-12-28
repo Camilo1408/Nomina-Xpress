@@ -3,6 +3,7 @@ import { calculateTips, type TipEmployeeInput, type TipCalculation } from "@/lib
 import { calculateHours } from "@/lib/payroll";
 import { resolveContestDeductionsForDate } from "@/lib/contest-service";
 import type { Prisma } from "@/generated/prisma";
+import { serialTransaction } from "@/lib/serial-transaction";
 import { isActiveOn } from "@/lib/employee-history";
 
 /**
@@ -18,9 +19,10 @@ import { isActiveOn } from "@/lib/employee-history";
  */
 export async function collectEmployeeHoursForDate(
   tenantId: string,
-  date: string
+  date: string,
+  db: Prisma.TransactionClient = prisma
 ): Promise<TipEmployeeInput[]> {
-  const timeEntries = await prisma.timeEntry.findMany({
+  const timeEntries = await db.timeEntry.findMany({
     where: { tenantId, date },
     include: {
       employee: {
@@ -64,11 +66,12 @@ export async function collectEmployeeHoursForDate(
 export async function computeTipsForDate(
   tenantId: string,
   date: string,
-  totalAmount: number
+  totalAmount: number,
+  db: Prisma.TransactionClient = prisma
 ): Promise<{ calc: TipCalculation; employees: TipEmployeeInput[] }> {
   const [employees, deductions] = await Promise.all([
-    collectEmployeeHoursForDate(tenantId, date),
-    resolveContestDeductionsForDate(tenantId, date),
+    collectEmployeeHoursForDate(tenantId, date, db),
+    resolveContestDeductionsForDate(tenantId, date, db),
   ]);
   return { calc: calculateTips(totalAmount, employees, deductions), employees };
 }
@@ -169,20 +172,16 @@ export async function recalculateTipForDate(
   date: string,
   reason = "Recálculo de propinas"
 ): Promise<void> {
-  const tipEntry = await prisma.tipEntry.findUnique({
-    where: { tenantId_date: { tenantId, date } },
-  });
-  if (!tipEntry) return;
+  // La mayoría de los días no tienen propinas: no vale la pena tomar el candado.
+  const where = { tenantId_date: { tenantId, date } };
+  if (!(await prisma.tipEntry.findUnique({ where, select: { id: true } }))) return;
 
-  const { calc } = await computeTipsForDate(tenantId, date, tipEntry.totalAmount);
-
-  await prisma.$transaction(async (tx) => {
-    await persistTipCalculation(tx, {
-      tenantId,
-      tipEntryId: tipEntry.id,
-      date,
-      calc,
-      reason,
-    });
+  // Leer las horas y guardar el reparto en la misma transacción: si no, un recálculo que
+  // empezó antes puede borrar del reparto a quien otro registro acaba de sumar.
+  await serialTransaction(tenantId, async (tx) => {
+    const tipEntry = await tx.tipEntry.findUnique({ where });
+    if (!tipEntry) return;
+    const { calc } = await computeTipsForDate(tenantId, date, tipEntry.totalAmount, tx);
+    await persistTipCalculation(tx, { tenantId, tipEntryId: tipEntry.id, date, calc, reason });
   });
 }

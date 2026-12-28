@@ -7,32 +7,23 @@ import { recalculateTipForDate } from "@/lib/recalculate-tips";
 import { logAudit } from "@/lib/audit";
 import { sessionCan } from "@/lib/get-permissions";
 import { PERMISSIONS } from "@/lib/permission-keys";
-import { validateShiftWindow, sumDailyHours, MAX_DAILY_HOURS } from "@/lib/shift-times";
+import { validateShiftWindow } from "@/lib/shift-times";
+import { serialTransaction } from "@/lib/serial-transaction";
+import { findTimeEntryConflict, isCalendarDate, isDateTime } from "@/lib/time-entry-rules";
 import { forbidden, readJsonBody, unauthorized } from "@/lib/api-response";
 import { inactiveDaysError } from "@/lib/employee-activity";
 
+const dateTime = z.string().refine(isDateTime, "Hora inválida");
+
 const createSchema = z.object({
   employeeId: z.string(),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  checkIn: z.string(),
-  checkOut: z.string().nullable().optional(),
-  checkIn2: z.string().nullable().optional(),
-  checkOut2: z.string().nullable().optional(),
+  date: z.string().refine(isCalendarDate, "Fecha inválida"),
+  checkIn: dateTime,
+  checkOut: dateTime.or(z.literal("")).nullable().optional(),
+  checkIn2: dateTime.or(z.literal("")).nullable().optional(),
+  checkOut2: dateTime.or(z.literal("")).nullable().optional(),
   notes: z.string().nullable().optional(),
 });
-
-function rangesOverlap(
-  aStart: Date,
-  aEnd: Date | null,
-  bStart: Date,
-  bEnd: Date | null,
-  date: string
-): boolean {
-  const dayEnd = new Date(date + "T23:59:59");
-  const effAEnd = aEnd ?? dayEnd;
-  const effBEnd = bEnd ?? dayEnd;
-  return aStart < effBEnd && bStart < effAEnd;
-}
 
 export async function GET(req: Request) {
   const session = await auth();
@@ -82,17 +73,6 @@ export async function POST(req: Request) {
   const inactive = await inactiveDaysError(session.user.tenantId, [{ employeeId, date }]);
   if (inactive) return NextResponse.json({ error: inactive }, { status: 409 });
 
-  const existingEntries = await prisma.timeEntry.findMany({
-    where: { tenantId: session.user.tenantId, employeeId, date },
-  });
-
-  if (existingEntries.length >= 2) {
-    return NextResponse.json(
-      { error: "El empleado ya tiene 2 registros para este día. El máximo permitido son 2 turnos diarios." },
-      { status: 409 }
-    );
-  }
-
   // Validar la ventana de la salida: posterior a la entrada, con cruce de
   // medianoche permitido hasta las 2:00 AM del día siguiente.
   const win1 = validateShiftWindow(date, new Date(checkIn), checkOut ? new Date(checkOut) : null);
@@ -106,52 +86,41 @@ export async function POST(req: Request) {
     }
   }
 
-  const newStart = new Date(checkIn);
-  const newEnd = checkOut ? new Date(checkOut) : null;
-
-  for (const existing of existingEntries) {
-    if (rangesOverlap(newStart, newEnd, existing.checkIn, existing.checkOut, date)) {
-      return NextResponse.json(
-        { error: "El horario ingresado se superpone con un turno ya registrado para este empleado en esta fecha." },
-        { status: 409 }
-      );
-    }
-  }
-
-  // Tope de horas diarias por empleado: suma de todos los turnos del día.
-  const dailyTotal = sumDailyHours([
-    ...existingEntries,
-    {
-      checkIn: newStart,
-      checkOut: newEnd,
-      checkIn2: checkIn2 ? new Date(checkIn2) : null,
-      checkOut2: checkOut2 ? new Date(checkOut2) : null,
-    },
-  ]);
-  if (dailyTotal > MAX_DAILY_HOURS) {
-    return NextResponse.json(
-      {
-        error: `El total de horas del día para este empleado superaría el máximo de ${MAX_DAILY_HOURS} h (quedaría en ${dailyTotal.toFixed(1)} h).`,
-      },
-      { status: 409 }
-    );
-  }
+  const shift = {
+    checkIn: new Date(checkIn),
+    checkOut: checkOut ? new Date(checkOut) : null,
+    checkIn2: checkIn2 ? new Date(checkIn2) : null,
+    checkOut2: checkOut2 ? new Date(checkOut2) : null,
+  };
 
   const special = await isSpecialDayForTenant(session.user.tenantId, date);
 
-  const entry = await prisma.timeEntry.create({
-    data: {
+  // Revisar y guardar en la misma transacción: un doble envío no puede pagar dos veces.
+  const result = await serialTransaction(session.user.tenantId, async (tx) => {
+    const conflict = await findTimeEntryConflict(tx, {
       tenantId: session.user.tenantId,
       employeeId,
       date,
-      checkIn: new Date(checkIn),
-      checkOut: checkOut ? new Date(checkOut) : null,
-      checkIn2: checkIn2 ? new Date(checkIn2) : null,
-      checkOut2: checkOut2 ? new Date(checkOut2) : null,
-      isSpecial: special,
-      notes: notes ?? null,
-    },
+      shift,
+      entersDay: true,
+    });
+    if (conflict) return { conflict };
+    const entry = await tx.timeEntry.create({
+      data: {
+        tenantId: session.user.tenantId,
+        employeeId,
+        date,
+        ...shift,
+        isSpecial: special,
+        notes: notes ?? null,
+      },
+    });
+    return { entry };
   });
+  if (result.conflict) {
+    return NextResponse.json({ error: result.conflict.error }, { status: result.conflict.status });
+  }
+  const { entry } = result;
 
   // Si hay propinas registradas para este día, recalcular distribuciones
   await recalculateTipForDate(session.user.tenantId, date);

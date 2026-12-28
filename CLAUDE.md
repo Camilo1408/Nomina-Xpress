@@ -203,6 +203,11 @@ por su rol). PROPRIETARY y SUPERADMIN abren Usuarios del portal aunque no tengan
   `if (!session) return unauthorized();` (401) y luego `if (!permiso) return forbidden();`
   (403). `src/app/api/__tests__/api-contract.test.ts` falla si una ruta vuelve a
   `await req.json()` sin guarda o mezcla los dos casos en un 401.
+- **Horas sin solapes (RN-24).** Dos turnos del mismo empleado no pueden compartir minutos:
+  se pagarían dos veces. `findTimeEntryConflict` (`src/lib/time-entry-rules.ts`) lo revisa al
+  crear y al editar, incluidos el segundo tramo y la madrugada del día vecino, dentro de
+  `serialTransaction` (`src/lib/serial-transaction.ts`), que toma el candado de la base antes de
+  leer. Usar `serialTransaction` en todo «comprobar y luego escribir»; adentro, solo `tx`.
 - **Altas con acceso (RN-21).** Validar el usuario ANTES de crear nada y crear empleado +
   `User` en una sola `$transaction`; un `P2002` dentro responde 409 sin dejar huérfanos.
 - **Logo (H9, CP-51).** El formato se decide por los bytes del archivo (`detectLogoType` de
