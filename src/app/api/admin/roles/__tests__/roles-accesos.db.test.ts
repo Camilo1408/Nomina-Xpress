@@ -149,7 +149,7 @@ describe("Cambiar la contraseña propia desde el portal", () => {
     await prisma.user.updateMany({ data: { passwordHash: hash } });
     const suelto = await prisma.user.create({ data: { tenantId: a.tenantId, username: "suelto", passwordHash: hash, role: "EMPLOYEE" } });
     session = { user: { id: suelto.id, tenantId: a.tenantId, role: "EMPLOYEE", name: "suelto", username: "suelto", employeeId: null } };
-    const res = await cambiarClave(jsonRequest("PUT", { currentPassword: "clave-actual-1", newPassword: "Otra-clave-2026" }));
+    const res = await cambiarClave(jsonRequest("PUT", { currentPassword: "clave-actual-1", newPassword: "clave-nueva-1" }));
     expect(res.status).toBe(200);
     const cambiados = (await prisma.user.findMany()).filter((u) => u.passwordHash !== hash).map((u) => u.username);
     expect(cambiados).toEqual(["suelto"]);
