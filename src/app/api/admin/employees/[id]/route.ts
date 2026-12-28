@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { recalculateTipForDate } from "@/lib/recalculate-tips";
+import { serialTransaction } from "@/lib/serial-transaction";
 import { logAudit } from "@/lib/audit";
 import { sessionCan } from "@/lib/get-permissions";
 import { PERMISSIONS } from "@/lib/permission-keys";
@@ -256,20 +257,41 @@ export async function DELETE(
   const employee = await prisma.employee.findFirst({ where: { id, tenantId } });
   if (!employee) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
+  // Con historial no se borra: sus horas y pagos sostienen reportes ya entregados y el reparto
+  // de propinas de los demás. Comprobar y borrar van juntos, todo o nada.
+  let history: string[];
   try {
-    // Cascade manual: eliminar registros relacionados antes del empleado.
-    // Orden importa por las foreign keys que no tienen onDelete: Cascade en el schema.
-    await prisma.tipDistribution.deleteMany({ where: { employeeId: id, tenantId } });
-    await prisma.payAdjustment.deleteMany({ where: { employeeId: id, tenantId } });
-    await prisma.scheduleShift.deleteMany({ where: { employeeId: id } });
-    await prisma.timeEntry.deleteMany({ where: { employeeId: id, tenantId } });
-    await prisma.user.deleteMany({ where: { employeeId: id, tenantId } });
-    await prisma.employee.delete({ where: { id } });
+    history = await serialTransaction(tenantId, async (tx) => {
+      const where = { employeeId: id, tenantId };
+      const counts: Array<[string, number]> = [
+        ["horas registradas", await tx.timeEntry.count({ where })],
+        ["propinas", await tx.tipDistribution.count({ where })],
+        ["ajustes de pago", await tx.payAdjustment.count({ where })],
+        ["resultados de concurso", await tx.contestItemResult.count({ where })],
+        ["bonos de concurso", await tx.contestBonus.count({ where })],
+      ];
+      const found = counts.filter(([, n]) => n > 0).map(([label]) => label);
+      if (found.length > 0) return found;
+
+      // El orden importa: estas claves foráneas no tienen onDelete: Cascade en el schema.
+      await tx.scheduleShift.deleteMany({ where: { employeeId: id } });
+      await tx.user.deleteMany({ where });
+      await tx.employee.delete({ where: { id } });
+      return [];
+    });
   } catch (err) {
-    console.error("[admin/employees DELETE] cascade error:", err);
+    console.error("[admin/employees DELETE]", err);
     return NextResponse.json(
-      { error: { message: "No se pudo eliminar el empleado. Revisa registros relacionados." } },
+      { error: "No se pudo eliminar al empleado. No se borró ningún dato." },
       { status: 500 }
+    );
+  }
+  if (history.length > 0) {
+    return NextResponse.json(
+      {
+        error: `No se puede eliminar a "${employee.name}": tiene ${history.join(", ")}. Desactívalo para conservar su historial.`,
+      },
+      { status: 409 }
     );
   }
 
@@ -278,7 +300,7 @@ export async function DELETE(
     module: "EMPLOYEES",
     entityId: id,
     entityLabel: employee.name,
-    description: `Eliminó al empleado "${employee.name}" y todos sus registros relacionados`,
+    description: `Eliminó al empleado "${employee.name}" (sin horas ni pagos registrados)`,
     before: employee,
   });
 

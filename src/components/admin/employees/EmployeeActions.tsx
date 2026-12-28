@@ -93,7 +93,7 @@ export function EmployeeActions({
       toast.success("Personal eliminado");
       router.refresh();
     } else {
-      toast.error("Error al eliminar");
+      toast.error(await errorText(res, "Error al eliminar"));
     }
   }
 
@@ -170,8 +170,8 @@ export function EmployeeActions({
       <ConfirmDialog
         open={dialog === "delete"}
         title="Eliminar empleado"
-        description="Se eliminarán permanentemente el empleado y todos sus registros de horas, horarios y ajustes. Esta acción no se puede deshacer."
-        confirmLabel="Eliminar todo"
+        description="Solo se puede eliminar a quien no tiene horas ni pagos registrados. Se borran también su acceso y sus turnos programados, y no se puede deshacer. Si ya trabajó, usa Desactivar."
+        confirmLabel="Eliminar"
         cancelLabel="Cancelar"
         variant="danger"
         onConfirm={handleDelete}
