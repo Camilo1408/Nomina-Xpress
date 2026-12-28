@@ -189,37 +189,59 @@ async function userThrottleKeys(username: string): Promise<string[]> {
   return rows.map((r) => r.key).filter((k) => k === user || k.startsWith(`${user}|ip:`));
 }
 
-/** Borra todos los contadores (y bloqueos) del usuario. Devuelve cuántos borró. */
-export async function unlockLogin(username: string): Promise<number> {
-  const keys = await userThrottleKeys(username);
-  if (keys.length === 0) return 0;
-  const { count } = await prisma.loginThrottle.deleteMany({ where: { key: { in: keys } } });
-  return count;
+/** IP de una clave usuario+IP, o null (clave de otro tipo o IP desconocida). */
+function ipOfKey(key: string): string | null {
+  const ip = key.startsWith("u:") ? key.split("|ip:")[1] : undefined;
+  return ip && ip !== "?" ? ip : null;
 }
 
 /**
- * Como `unlockLogin`, pero nunca lanza: se usa al cambiar una contraseña, donde
- * un fallo de esta tabla no debe impedir el cambio.
+ * Desbloqueo que pide un PROPRIETARY/SUPERADMIN: borra los contadores del usuario y los de
+ * las IP desde las que falló. Sin lo segundo, el usuario seguiría sin poder entrar si su red
+ * quedó bloqueada para todos.
+ */
+export async function unlockLogin(username: string): Promise<{ cleared: number; ips: string[] }> {
+  const keys = await userThrottleKeys(username);
+  if (keys.length === 0) return { cleared: 0, ips: [] };
+  const candidates = [...new Set(keys.map(ipOfKey).filter((ip) => ip !== null))];
+  const ipRows = await prisma.loginThrottle.findMany({
+    where: { key: { in: candidates.map((ip) => `ip:${ip}`) } },
+    select: { key: true },
+  });
+  const ipKeys = ipRows.map((r) => r.key);
+  const { count } = await prisma.loginThrottle.deleteMany({ where: { key: { in: [...keys, ...ipKeys] } } });
+  return { cleared: count, ips: ipKeys.map((k) => k.slice(3)) };
+}
+
+/**
+ * Tras cambiar una contraseña: borra solo los contadores del usuario, no los de la IP (si lo
+ * hiciera, quien tenga una cuenta propia reiniciaría el límite por IP cambiando su clave).
+ * Nunca lanza: un fallo de esta tabla no debe impedir el cambio.
  */
 export async function clearLoginLock(username: string): Promise<void> {
   try {
-    await unlockLogin(username);
+    const keys = await userThrottleKeys(username);
+    if (keys.length > 0) await prisma.loginThrottle.deleteMany({ where: { key: { in: keys } } });
   } catch (err) {
     console.error("[login-throttle] no se pudieron borrar los contadores de", username, err);
   }
 }
 
 /**
- * Usuarios (en minúsculas) con un bloqueo vigente, por usuario o desde alguna IP.
- * Los bloqueos solo por IP (`ip:…`) no son de ningún usuario y no aparecen aquí.
+ * Usuarios (en minúsculas) con un bloqueo vigente: el suyo, el suyo desde una IP, o el de
+ * una IP desde la que fallaron en las últimas 24 h.
  */
 export async function lockedUsernames(now: Date = new Date()): Promise<Set<string>> {
   const rows = await prisma.loginThrottle.findMany({
-    where: { lockedUntil: { gt: now } },
-    select: { key: true },
+    where: { OR: [{ lockedUntil: { gt: now } }, { key: { contains: "|ip:" } }] },
+    select: { key: true, lockedUntil: true },
   });
+  const isLocked = (r: { lockedUntil: Date | null }) => r.lockedUntil !== null && r.lockedUntil > now;
+  const lockedIps = new Set(rows.filter((r) => r.key.startsWith("ip:") && isLocked(r)).map((r) => r.key.slice(3)));
   return new Set(
-    rows.filter((r) => r.key.startsWith("u:")).map((r) => r.key.slice(2).split("|ip:")[0]),
+    rows
+      .filter((r) => r.key.startsWith("u:") && (isLocked(r) || lockedIps.has(ipOfKey(r.key) ?? "")))
+      .map((r) => r.key.slice(2).split("|ip:")[0]),
   );
 }
 

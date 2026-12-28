@@ -12,7 +12,7 @@ vi.mock("@/lib/get-permissions", async (importOriginal) => {
   return { ...actual, sessionCan: vi.fn(async () => true) };
 });
 vi.mock("@/lib/login-throttle", () => ({
-  unlockLogin: vi.fn(async () => 2),
+  unlockLogin: vi.fn(async () => ({ cleared: 3, ips: ["1.1.1.1"] })),
   clearLoginLock: vi.fn(async () => {}),
 }));
 vi.mock("@/lib/db", () => ({
@@ -59,7 +59,7 @@ describe("[CP-45] desbloquear inicio de sesión", () => {
     expect(res.status).toBe(200);
     expect(unlockLogin).toHaveBeenCalledWith("cajero");
     expect((logAudit as ReturnType<typeof vi.fn>).mock.calls[0][2]).toMatchObject({
-      module: "USERS", entityId: "u2",
+      module: "USERS", entityId: "u2", after: { contadoresBorrados: 3, ipsDesbloqueadas: ["1.1.1.1"] },
     });
   });
 

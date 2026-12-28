@@ -7,7 +7,7 @@ import { canRecoverAccess } from "@/lib/password-policy";
 
 /**
  * POST /api/admin/users/[id]/unlock — borra los contadores de intentos fallidos del
- * usuario para que pueda volver a entrar sin esperar a que venza el bloqueo.
+ * usuario, y los de las IP desde las que falló, para que pueda volver a entrar sin esperar a que venza el bloqueo.
  */
 export async function POST(
   req: Request,
@@ -29,16 +29,18 @@ export async function POST(
   });
   if (!target) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-  const cleared = await unlockLogin(target.username);
+  const { cleared, ips } = await unlockLogin(target.username);
 
   await logAudit(req, session, {
     action: "UPDATE",
     module: "USERS",
     entityId: target.id,
     entityLabel: target.username,
-    description: `Desbloqueó el inicio de sesión de "@${target.username}"`,
-    after: { contadoresBorrados: cleared },
+    description:
+      `Desbloqueó el inicio de sesión de "@${target.username}"` +
+      (ips.length > 0 ? ` y ${ips.length === 1 ? "la IP" : "las IP"} ${ips.join(", ")}` : ""),
+    after: { contadoresBorrados: cleared, ipsDesbloqueadas: ips },
   });
 
-  return NextResponse.json({ ok: true, cleared });
+  return NextResponse.json({ ok: true, cleared, ips: ips.length });
 }
