@@ -13,6 +13,9 @@ const LIMITE_MS = 5_000;
  * llega antes que su migración la base responde, pero nadie puede entrar o pagar (pasó en el
  * demo el 05/11/2026). Buscar un id vacío no lee ninguna fila. Al agregar una tabla que el
  * código necesite para arrancar, súmala aquí.
+ *
+ * `LoginThrottle` también cuenta aunque sin ella se pueda entrar: el límite de intentos falla
+ * abierto, y al demo le faltó desde noviembre de 2026 sin que nadie lo notara.
  */
 export async function GET() {
   const where = { id: "" };
@@ -25,6 +28,7 @@ export async function GET() {
         prisma.employeeTipPercent.findFirst({ where }),
         prisma.bonusVersion.findFirst({ where }),
         prisma.discountVersion.findFirst({ where }),
+        prisma.loginThrottle.findFirst({ where: { key: "" } }),
       ]),
       new Promise((_, reject) => {
         reloj = setTimeout(() => reject(new Error(`la base no respondió en ${LIMITE_MS} ms`)), LIMITE_MS);
