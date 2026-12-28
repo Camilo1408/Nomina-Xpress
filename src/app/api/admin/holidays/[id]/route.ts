@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { serialTransaction } from "@/lib/serial-transaction";
 import { logAudit } from "@/lib/audit";
 import { PERMISSIONS } from "@/lib/permission-keys";
 import { sessionCan } from "@/lib/get-permissions";
@@ -42,28 +43,27 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     return NextResponse.json({ error: "Festivo no encontrado" }, { status: 404 });
   }
 
-  // Colisión con OTRO festivo de la misma fecha.
-  const collision = await prisma.holiday.findFirst({
-    where: { tenantId, year, month, day, NOT: { id } },
-    select: { id: true },
+  // Festivo y turnos van juntos: de `isSpecial` depende la tarifa que se paga.
+  const recalculated = await serialTransaction(tenantId, async (tx) => {
+    // Colisión con OTRO festivo de la misma fecha.
+    const collision = await tx.holiday.findFirst({
+      where: { tenantId, year, month, day, NOT: { id } },
+      select: { id: true },
+    });
+    if (collision) return null;
+    await tx.holiday.update({ where: { id }, data: { name, month, day, year } });
+    // Recalcular tanto las fechas viejas (que pueden dejar de ser especiales) como
+    // las nuevas (que pasan a serlo).
+    const oldDates = await affectedDatesForHoliday(tenantId, existing, tx);
+    const newDates = await affectedDatesForHoliday(tenantId, { year, month, day }, tx);
+    return recalculateSpecialForDates(tx, tenantId, [...oldDates, ...newDates]);
   });
-  if (collision) {
+  if (recalculated === null) {
     return NextResponse.json(
       { error: "Ya existe un festivo registrado para esa fecha" },
       { status: 409 }
     );
   }
-
-  await prisma.holiday.update({
-    where: { id },
-    data: { name, month, day, year },
-  });
-
-  // Recalcular tanto las fechas viejas (que pueden dejar de ser especiales) como
-  // las nuevas (que pasan a serlo).
-  const oldDates = await affectedDatesForHoliday(tenantId, existing);
-  const newDates = await affectedDatesForHoliday(tenantId, { year, month, day });
-  const recalculated = await recalculateSpecialForDates(tenantId, [...oldDates, ...newDates]);
 
   await logAudit(req, session, {
     action: "UPDATE",
@@ -90,15 +90,13 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
     return NextResponse.json({ error: "Festivo no encontrado" }, { status: 404 });
   }
 
-  // Capturar fechas afectadas ANTES de borrar, para recalcular después.
-  const dates = await affectedDatesForHoliday(tenantId, existing);
-
-  await prisma.holiday.delete({ where: { id } });
-
   // Tras eliminar, los turnos de esas fechas dejan de ser especiales (salvo que
-  // sigan siendo domingo o festivo nacional). recalculateSpecialForDates lo
-  // resuelve porque recomputa isSpecialDayForTenant de cero.
-  const recalculated = await recalculateSpecialForDates(tenantId, dates);
+  // sigan siendo domingo o festivo nacional): se recomputa cada fecha de cero.
+  const recalculated = await serialTransaction(tenantId, async (tx) => {
+    const dates = await affectedDatesForHoliday(tenantId, existing, tx);
+    await tx.holiday.delete({ where: { id } });
+    return recalculateSpecialForDates(tx, tenantId, dates);
+  });
 
   await logAudit(req, session, {
     action: "DELETE",
