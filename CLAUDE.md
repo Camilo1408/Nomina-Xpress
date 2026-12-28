@@ -11,6 +11,8 @@ Sistema web de gestión de nómina para restaurantes. **Cada cliente se desplieg
 - `npm run test:coverage` — Vitest con cobertura de `src/lib` y `src/app/api` (M-01, G4). Falla
   si las líneas cubiertas bajan del umbral de `vitest.config.ts`; el CI corre este comando.
   El umbral es de no retroceso: al subir la cobertura se sube el número, nunca se baja.
+- Mutación: `MODULO=nomina npm run test:mutation` (`propinas`, `historial`, `permisos`); semanal en
+  `mutacion.yml`. Al cambiar esos módulos, un mutante vivo que mueva un pago o un permiso necesita prueba.
 - `propiedades*.test.ts` usan datos al azar (fast-check, CP-53). Si una falla, el caso mínimo que
   imprime se agrega como prueba fija antes de corregir.
 - Las pruebas `*.db.test.ts` llaman a los handlers de las rutas contra una **SQLite real**:
