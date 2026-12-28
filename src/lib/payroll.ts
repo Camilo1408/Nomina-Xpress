@@ -10,7 +10,9 @@ export interface RateSegment {
   hourlyRateSpecial: number;
   normalHours: number;
   specialHours: number;
-  pay: number;
+  /** Valor de cada línea del desglose, con las horas sin redondear (RN-01). */
+  normalPay: number;
+  specialPay: number;
 }
 
 export interface PayrollResult {
@@ -57,7 +59,7 @@ export function calculatePayroll(
     hourlyRateSpecial: Number(employee.hourlyRateSpecial),
   };
   // Tramos por tarifa, con horas sin redondear (el redondeo va al final, como siempre).
-  const segments = new Map<string, Omit<RateSegment, "pay">>();
+  const segments = new Map<string, Omit<RateSegment, "normalPay" | "specialPay">>();
   let normalHours = 0;
   let specialHours = 0;
   let lastDate: string | null = null;
@@ -89,7 +91,8 @@ export function calculatePayroll(
       ...seg,
       normalHours: Math.round(seg.normalHours * 100) / 100,
       specialHours: Math.round(seg.specialHours * 100) / 100,
-      pay: Math.round(seg.normalHours * seg.hourlyRateNormal + seg.specialHours * seg.hourlyRateSpecial),
+      normalPay: Math.round(seg.normalHours * seg.hourlyRateNormal),
+      specialPay: Math.round(seg.specialHours * seg.hourlyRateSpecial),
     }));
 
   let normalPayRaw = 0;

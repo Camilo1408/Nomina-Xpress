@@ -16,7 +16,7 @@ const EMPLEADO: PayrollWithExtras = {
   normalPay: 518_521,
   specialPay: 389_578,
   rateSegments: [
-    { effectiveFrom: null, hourlyRateNormal: 6471, hourlyRateSpecial: 12024, normalHours: 80.13, specialHours: 32.4, pay: 908_120 },
+    { effectiveFrom: null, hourlyRateNormal: 6471, hourlyRateSpecial: 12024, normalHours: 80.13, specialHours: 32.4, normalPay: 518_521, specialPay: 389_578 },
   ],
   grossPay: 908_120,
   adjustments: [

@@ -1,5 +1,7 @@
 import ExcelJS from "exceljs";
-import { formatHours, formatCurrency } from "@/lib/utils";
+import { formatHours, formatCurrency, formatTime } from "@/lib/utils";
+import { calculateHours } from "@/lib/payroll";
+import { flattenEntryShifts } from "@/lib/shift-times";
 import type { LoadedLogo } from "@/lib/logo-loader";
 import type { PayrollWithExtras } from "@/lib/report-types";
 
@@ -179,15 +181,16 @@ export async function generatePayrollExcel(
   });
 
   data.employees.forEach((emp) => {
-    emp.entries.forEach((entry, i) => {
-      const hours = entry.checkOut
-        ? Math.max(0, (new Date(entry.checkOut).getTime() - new Date(entry.checkIn).getTime()) / 3600000)
-        : 0;
+    // Una fila por turno: un turno partido se paga completo y debe verse completo.
+    const shifts = emp.entries.flatMap((entry) => flattenEntryShifts(entry).map((shift) => ({ entry, shift })));
+    shifts.forEach(({ entry, shift }, i) => {
+      const hours = shift.checkOut ? calculateHours(shift.checkIn, shift.checkOut) : 0;
       const row = detail.addRow([
         emp.employeeName,
         entry.date,
-        new Date(entry.checkIn).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" }),
-        entry.checkOut ? new Date(entry.checkOut).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" }) : "—",
+        // `formatTime` fija la hora de Colombia: con la del servidor (UTC) salía 5 h corrida.
+        formatTime(shift.checkIn),
+        shift.checkOut ? formatTime(shift.checkOut) : "—",
         formatHours(hours),
         entry.isSpecial ? "Especial" : "Normal",
         entry.notes ?? "",
