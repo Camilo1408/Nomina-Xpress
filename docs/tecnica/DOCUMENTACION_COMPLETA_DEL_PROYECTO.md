@@ -177,7 +177,6 @@ restaurant-nomina/
 │   ├── migrations/                # Migraciones SQL versionadas
 │   ├── seed.ts                    # Seed mínimo (npm run db:seed)
 │   ├── seed-local.ts              # Seed integral de demostración
-│   ├── run-migrations.mjs         # Aplica migraciones a Turso (usado por CI)
 │   └── turso-*.mjs                # Scripts puntuales de migración a Turso
 ├── src/
 │   ├── app/
@@ -346,10 +345,9 @@ Otros comandos: `npm run build` (incluye `prisma generate`), `npm run start`,
 - Migraciones versionadas en `prisma/migrations/` (init, split shifts, username en
   lugar de email, módulo de propinas, auditoría, roles y permisos).
 - **Local:** `npx prisma db push` (o `migrate dev` para crear una migración nueva).
-- **Producción (Turso, por cliente):** **no** usar `prisma migrate deploy`, `run-migrations.mjs`
-  ni el workflow `migrate-db.yml`: el historial de `prisma/migrations/` está desincronizado
+- **Producción (Turso, por cliente):** **no** usar `prisma migrate deploy`: el historial de `prisma/migrations/` está desincronizado
   desde junio de 2026. Cada cambio de esquema tiene su script idempotente
-  `prisma/turso-migrate-*.mjs` con rollback, que se corre a mano en el demo antes del merge
+  `prisma/turso-migrate-*.mjs` con rollback, que se corre en el demo antes del merge
   y en cada cliente antes de promoverlo. Ver [DESPLIEGUES.md](../operacion/DESPLIEGUES.md) y
   [BACKUP.md](../operacion/BACKUP.md).
 
@@ -671,7 +669,8 @@ Ver [DESPLIEGUES.md](../operacion/DESPLIEGUES.md) (fuente de verdad). Resumen:
   `DB_TARGETS`, vuelca cada BD, la cifra con **GPG/AES-256** y la archiva con retención de
   **180 días**. Si el backup falla, el workflow **abre un issue de GitHub** como alerta.
   Ver [BACKUP.md](../operacion/BACKUP.md).
-- **Migraciones por cliente:** workflow `migrate-db.yml` sobre el mismo `DB_TARGETS`.
+- **Migraciones por cliente:** workflow manual `migrate-db.yml`, un script y un cliente a la vez, con ensayo
+  en una copia y aprobación (ver `docs/operacion/DESPLIEGUES.md`).
 - **Cookie compartida con inventario:** si el cliente integra Inventory Xpress, definir
   `AUTH_COOKIE_DOMAIN` en **ambos** proyectos con el mismo valor y el mismo
   `NEXTAUTH_SECRET` (§5.3).

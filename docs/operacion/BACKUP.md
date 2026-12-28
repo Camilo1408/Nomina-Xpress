@@ -32,7 +32,7 @@ Ejemplo de `DB_TARGETS` (una línea; incluye demo y cada cliente):
 ```
 
 > Los tokens quedan enmascarados en los logs (`::add-mask::`). `DB_TARGETS` es
-> también la fuente de verdad de [`migrate-db.yml`](../../.github/workflows/migrate-db.yml).
+> también lo que usa [`migrate-db.yml`](../../.github/workflows/migrate-db.yml).
 
 ## ⚠️ Requisito para que la retención llegue a 180 días
 

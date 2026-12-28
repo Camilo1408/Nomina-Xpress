@@ -90,14 +90,37 @@ Convención para flags futuros: `NEXT_PUBLIC_FEATURE_*` (cliente) / sin prefijo
 
 ## Cambios de esquema (BD)
 
-**No usar `prisma migrate deploy` ni el workflow `migrate-db.yml`.** El historial
-de `prisma/migrations/` está desincronizado desde junio de 2026 y
-`prisma/run-migrations.mjs` lee de ahí (ver `CLAUDE.md`).
+**No usar `prisma migrate deploy`.** El historial de `prisma/migrations/` está
+desincronizado desde junio de 2026 (ver `CLAUDE.md`).
 
 Cada cambio de esquema lleva su propio script idempotente en `prisma/`, con el
-rollback documentado en la cabecera. Se ejecutan a mano, **antes** de desplegar
-el código que los necesita, contra la BD del demo primero y luego contra la de
-cada cliente que se vaya a promover:
+rollback documentado en la cabecera. Se ejecutan **antes** de desplegar el código que
+los necesita: primero en el demo y luego en cada cliente que se vaya a promover.
+
+### Desde GitHub (recomendado)
+
+**Actions → Migrar la base de un cliente → Run workflow**
+([`migrate-db.yml`](../../.github/workflows/migrate-db.yml)):
+
+1. En *Use workflow from*, elige la rama que trae el script. Si el PR aún no está en `main`,
+   es la rama del PR: la migración va antes que el código.
+2. Escribe el cliente como está en `DB_TARGETS` y elige la migración.
+3. Corre primero en modo `simular`. Copia la base a una temporal, corre el script dos
+   veces, revisa la integridad y dice qué tablas o columnas cambian. No escribe en el cliente.
+4. Si el resultado es el esperado, repite en modo `aplicar`. Ensaya otra vez, espera tu
+   aprobación, escribe en la base y comprueba que quedó igual que el ensayo.
+
+Configuración, una sola vez: **Settings → Environments → New environment**, nombre
+`migraciones`, marcar **Required reviewers**, agregarte y guardar. Deja sin marcar *Prevent
+self-review* si eres la única persona que aprueba. Sin ese revisor, `aplicar` se niega a
+correr. Usa el secret `DB_TARGETS`, el mismo del backup.
+
+El registro del workflow es público. Solo muestra el nombre del cliente que escribiste, las
+tablas que cambian y sus conteos.
+
+### Desde tu equipo
+
+El workflow no hace rollback: se corre a mano con `--rollback` en los scripts que lo admiten.
 
 ```bash
 TURSO_DATABASE_URL="libsql://<cliente>.turso.io" TURSO_AUTH_TOKEN="<token>"   node prisma/turso-migrate-<nombre>.mjs

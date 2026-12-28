@@ -1,60 +1,105 @@
-name: DB Migration (Turso, per-cliente)
+# G8: corre UN script prisma/turso-migrate-*.mjs en la base de UN cliente.
+#
+#   simular  → ensaya en una copia temporal; no escribe en la base del cliente.
+#   aplicar  → ensaya, espera la aprobación del entorno `migraciones` y escribe.
+#
+# Guía y configuración: docs/operacion/DESPLIEGUES.md. El registro es público: el script solo
+# escribe nombres de tablas y conteos.
+name: Migrar la base de un cliente
 
 on:
   workflow_dispatch:
     inputs:
-      target:
-        description: "Cliente destino: 'all' o el name exacto en DB_TARGETS (p.ej. cucina-fiori)"
+      cliente:
+        description: "Cliente, como está en DB_TARGETS (p. ej. demo)"
         required: true
-        default: "all"
-      confirm:
-        description: "Escribe 'si' para confirmar la migración en producción"
+      migracion:
+        description: "Migración"
         required: true
-        default: ""
+        type: choice
+        options:
+          - porcentaje-propinas
+          - historial-empleado
+          - login-throttle
+          - session-version
+          - schedule-restday
+          - concursos
+      modo:
+        description: "simular no escribe en la base del cliente"
+        required: true
+        type: choice
+        default: simular
+        options:
+          - simular
+          - aplicar
+
+permissions:
+  contents: read
+  actions: read
+
+# Dos migraciones a la vez sobre la misma base, nunca.
+concurrency:
+  group: migrar-${{ inputs.cliente }}
+  cancel-in-progress: false
+
+env:
+  CLIENTE: ${{ inputs.cliente }}
+  MIGRACION: ${{ inputs.migracion }}
 
 jobs:
-  migrate:
-    name: Aplicar migraciones a las BD de clientes
+  simular:
+    name: Ensayar en una copia
     runs-on: ubuntu-latest
-    if: ${{ github.event.inputs.confirm == 'si' }}
-
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
-          cache: "npm"
-
-      - name: Instalar dependencias
-        run: npm ci --ignore-scripts
-
-      - name: Aplicar migraciones por cliente (DB_TARGETS)
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Ensayo
         env:
           DB_TARGETS: ${{ secrets.DB_TARGETS }}
-          TARGET: ${{ github.event.inputs.target }}
+          MODO: simular
+        run: node scripts/migrar-cliente.mjs
+
+  # GitHub crea solo un entorno que no existe, y sin revisores: sin esta comprobación,
+  # «aplicar» escribiría sin que nadie apruebe.
+  exige-aprobacion:
+    name: Comprobar que hay quien apruebe
+    if: inputs.modo == 'aplicar'
+    needs: simular
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: El entorno «migraciones» debe tener revisores
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          if [ -z "${DB_TARGETS:-}" ]; then
-            echo "::error::Falta el secret DB_TARGETS (JSON array de {name,url,token})."
+          N=$(gh api "repos/$GITHUB_REPOSITORY/environments/migraciones" \
+            --jq '[.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]] | length' 2>/dev/null) || N=0
+          if ! [ "${N:-0}" -gt 0 ] 2>/dev/null; then
+            echo "::error::El entorno «migraciones» no tiene revisores. Configúralo como dice docs/operacion/DESPLIEGUES.md."
             exit 1
           fi
-          COUNT=$(echo "$DB_TARGETS" | jq 'length')
-          APPLIED=0
-          for i in $(seq 0 $((COUNT - 1))); do
-            NAME=$(echo "$DB_TARGETS" | jq -r ".[$i].name")
-            if [ "$TARGET" != "all" ] && [ "$TARGET" != "$NAME" ]; then
-              continue
-            fi
-            URL=$(echo "$DB_TARGETS" | jq -r ".[$i].url")
-            TOKEN=$(echo "$DB_TARGETS" | jq -r ".[$i].token")
-            echo "::add-mask::$TOKEN"
-            echo "== Migrando ${NAME} =="
-            TURSO_DATABASE_URL="$URL" TURSO_AUTH_TOKEN="$TOKEN" node prisma/run-migrations.mjs
-            APPLIED=$((APPLIED + 1))
-          done
-          if [ "$APPLIED" -eq 0 ]; then
-            echo "::error::El target '${TARGET}' no coincide con ningún cliente en DB_TARGETS."
-            exit 1
-          fi
-          echo "Migraciones aplicadas a ${APPLIED} cliente(s)."
+
+  aplicar:
+    name: Aplicar en la base del cliente
+    if: inputs.modo == 'aplicar'
+    needs: exige-aprobacion
+    environment: migraciones
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Ensayo y aplicación
+        env:
+          DB_TARGETS: ${{ secrets.DB_TARGETS }}
+          MODO: aplicar
+        run: node scripts/migrar-cliente.mjs
