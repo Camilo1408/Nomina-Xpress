@@ -11,6 +11,7 @@ import { prisma } from "@/lib/db";
 import { TIP_MENAJE_PERCENT } from "@/lib/contests";
 import { GET, POST } from "../route";
 import { DELETE, PUT } from "../[id]/route";
+import { PUT as editarEmpleado } from "../../employees/[id]/route";
 import { POST as crearHoras } from "../../time-entries/route";
 import { GET as getDeductions } from "../deductions/route";
 import { GET as getMyTips } from "../../../employee/tips/route";
@@ -242,6 +243,19 @@ describe("PUT y DELETE /api/admin/tips/[id]", () => {
       session = a.sessionOf("empleado");
       expect((await llamada()).status).toBe(403);
     }
+  });
+});
+
+describe("Editar a un empleado", () => {
+  it("guardar su ficha sin cambiar el porcentaje no toca las propinas ya repartidas", async () => {
+    await horas(a);
+    const { id } = (await (await crear({ date: DIA, totalAmount: 100_000 })).json()).entry;
+    // Un día repartido por la versión anterior, con otro redondeo.
+    await prisma.tipDistribution.updateMany({ where: { tipEntryId: id, employeeId: a.ana.id }, data: { amount: 67_499 } });
+    const res = await editarEmpleado(jsonRequest("PUT", { phone: "300", tipPercent: 100 }), routeParams({ id: a.ana.id }));
+    expect(res.status).toBe(200);
+    const ana = await prisma.tipDistribution.findFirstOrThrow({ where: { tipEntryId: id, employeeId: a.ana.id } });
+    expect(ana.amount).toBe(67_499);
   });
 });
 
