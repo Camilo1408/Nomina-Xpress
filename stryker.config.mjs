@@ -10,8 +10,8 @@ const MODULOS = {
   permisos: ["src/lib/get-permissions.ts", "src/lib/delegation.ts", "src/lib/session-guard.ts"],
 };
 // Puntuación mínima por módulo: algo menos que lo medido el 27/12/2026. Los mutantes que quedan
-// vivos no cambian un pago ni un permiso (traen columnas de más, ordenan lo ya ordenado).
-const MINIMO = { nomina: 0, propinas: 92, historial: 97, permisos: 96 };
+// vivos no cambian un pago ni un permiso (textos de menús, columnas de más, condiciones repetidas).
+const MINIMO = { nomina: 88, propinas: 92, historial: 97, permisos: 96 };
 const modulo = process.env.MODULO;
 if (modulo && !MODULOS[modulo]) throw new Error(`MODULO debe ser uno de: ${Object.keys(MODULOS).join(", ")}`);
 
