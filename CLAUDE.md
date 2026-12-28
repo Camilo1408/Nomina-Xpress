@@ -280,6 +280,8 @@ Una variable nueva se agrega al esquema, a `ENV_KEYS` y a `.env.example` (una pr
   tablas de las últimas migraciones: al agregar una que el código necesite para arrancar, súmala ahí.
 - Migrar un cliente: workflow manual `migrate-db.yml` (`docs/operacion/DESPLIEGUES.md`). Un script
   nuevo se agrega a la lista `MIGRACIONES` de `scripts/migrar-cliente.mjs` y a las opciones del workflow.
+- Backups: diarios y cifrados, en el repositorio **privado** `Nomina-Xpress-Backups`
+  (`scripts/store-backup.sh`). Este repositorio es público: nunca subir una copia como artefacto.
 - Simulacro de restauración: `scripts/verificar-backup.mjs` (`docs/operacion/BACKUP.md`).
 
 ### Producción (Vercel env vars)
@@ -295,6 +297,7 @@ Una variable nueva se agrega al esquema, a `ENV_KEYS` y a `.env.example` (una pr
 | `NEXT_PUBLIC_INVENTARIO_APP_URL` | Feature flag del módulo inventario (si vacío/ausente = OFF) |
 | `AUTH_COOKIE_DOMAIN` | Dominio de la cookie de sesión compartida con inventario (p. ej. `.cucinadeifiori.com`). Sin definir = cookie host-only por defecto |
 | `BACKUP_GPG_PASSPHRASE` | (Secret de GitHub Actions, no de Vercel) cifra los backups |
+| `BACKUP_REPO_KEY` | (Secret de GitHub Actions) llave que solo escribe en `Nomina-Xpress-Backups` |
 | `DB_TARGETS` | (Secret de GitHub Actions) JSON `[{name,url,token}]` por cliente; usado por backup-db.yml y migrate-db.yml |
 
 ## Reglas No Negociables

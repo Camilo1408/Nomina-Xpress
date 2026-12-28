@@ -1,7 +1,8 @@
 # G8: corre UN script prisma/turso-migrate-*.mjs en la base de UN cliente.
 #
 #   simular  → ensaya en una copia temporal; no escribe en la base del cliente.
-#   aplicar  → ensaya, espera la aprobación del entorno `migraciones` y escribe.
+#   aplicar  → ensaya, espera la aprobación del entorno `migraciones`, guarda un respaldo en el
+#              repositorio privado y escribe.
 #
 # Guía y configuración: docs/operacion/DESPLIEGUES.md. El registro es público: el script solo
 # escribe nombres de tablas y conteos.
@@ -99,6 +100,16 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts
+      # Sin respaldo probado y guardado no se migra.
+      - name: Respaldar la base en el repositorio privado
+        env:
+          DB_TARGETS: ${{ secrets.DB_TARGETS }}
+          PASSPHRASE: ${{ secrets.BACKUP_GPG_PASSPHRASE }}
+          BACKUP_REPO_KEY: ${{ secrets.BACKUP_REPO_KEY }}
+        run: |
+          set -euo pipefail
+          bash scripts/respaldar-cliente.sh "$CLIENTE" "backups/antes-de-${MIGRACION}-${CLIENTE}.sql"
+          bash scripts/store-backup.sh guardar backups "antes-de-migrar/${CLIENTE}-${MIGRACION}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
       - name: Ensayo y aplicación
         env:
           DB_TARGETS: ${{ secrets.DB_TARGETS }}

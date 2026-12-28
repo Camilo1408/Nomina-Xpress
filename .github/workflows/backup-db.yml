@@ -1,17 +1,20 @@
-name: Weekly DB Backup (per-cliente)
+name: Backup diario de las bases
 
 on:
   schedule:
-    # Cada domingo a las 03:00 UTC
-    - cron: "0 3 * * 0"
+    # Cada día a las 08:00 UTC (3:00 a. m. en Colombia), con el restaurante cerrado
+    - cron: "0 8 * * *"
   workflow_dispatch: # permite ejecución manual desde GitHub
 
 permissions:
   contents: read
 
+concurrency:
+  group: backup-db
+
 jobs:
   backup:
-    name: Dump y cifrar todas las BD de clientes
+    name: Volcar, probar y cifrar todas las bases
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -20,52 +23,35 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: "npm"
 
       - name: Instalar dependencias
         run: npm ci --ignore-scripts
 
-      - name: Dump + cifrar cada cliente (DB_TARGETS)
+      - name: Volcar, probar y cifrar cada cliente (DB_TARGETS)
         env:
           DB_TARGETS: ${{ secrets.DB_TARGETS }}
           PASSPHRASE: ${{ secrets.BACKUP_GPG_PASSPHRASE }}
         run: |
           set -euo pipefail
-          if [ -z "${DB_TARGETS:-}" ]; then
-            echo "::error::Falta el secret DB_TARGETS (JSON array de {name,url,token})."
-            exit 1
-          fi
-          if [ -z "${PASSPHRASE:-}" ]; then
-            echo "::error::Falta el secret BACKUP_GPG_PASSPHRASE."
-            exit 1
-          fi
-          mkdir -p backups
+          : "${DB_TARGETS:?Falta el secret DB_TARGETS}"
           DATE=$(date -u '+%Y-%m-%d')
-          COUNT=$(echo "$DB_TARGETS" | jq 'length')
-          echo "Clientes a respaldar: $COUNT"
-          for i in $(seq 0 $((COUNT - 1))); do
-            NAME=$(echo "$DB_TARGETS" | jq -r ".[$i].name")
-            URL=$(echo "$DB_TARGETS" | jq -r ".[$i].url")
-            TOKEN=$(echo "$DB_TARGETS" | jq -r ".[$i].token")
-            echo "::add-mask::$TOKEN"
-            echo "== Respaldando ${NAME} =="
-            DUMP_URL="$URL" DUMP_TOKEN="$TOKEN" node scripts/db-dump.mjs "backups/backup-${NAME}-${DATE}.sql"
-            gpg --batch --yes --passphrase "$PASSPHRASE" \
-                --symmetric --cipher-algo AES256 \
-                --output "backups/backup-${NAME}-${DATE}.sql.gpg" "backups/backup-${NAME}-${DATE}.sql"
-            rm "backups/backup-${NAME}-${DATE}.sql"
-          done
-          echo "Backups cifrados generados:"
-          ls -la backups/
+          jq -r '.[].name' <<< "$DB_TARGETS" > "$RUNNER_TEMP/clientes"
+          while read -r NAME; do
+            bash scripts/respaldar-cliente.sh "$NAME" "backups/backup-${NAME}-${DATE}.sql" < /dev/null
+          done < "$RUNNER_TEMP/clientes"
 
-      - name: Subir artefacto cifrado (en un repositorio público dura 90 días)
-        uses: actions/upload-artifact@v4
-        with:
-          name: turso-backups-${{ github.run_id }}
-          path: backups/*.gpg
-          retention-days: 90
-          if-no-files-found: error
+      # Nunca como artefacto: este repositorio es público y cualquiera podría descargarlo.
+      - name: Guardar en el repositorio privado
+        env:
+          BACKUP_REPO_KEY: ${{ secrets.BACKUP_REPO_KEY }}
+        run: bash scripts/store-backup.sh guardar backups "diario/$(date -u '+%Y-%m-%d')"
+
+      - name: Borrar las copias vencidas
+        env:
+          BACKUP_REPO_KEY: ${{ secrets.BACKUP_REPO_KEY }}
+        run: bash scripts/store-backup.sh depurar
 
   notify-failure:
     name: Alerta si el backup falla
@@ -80,10 +66,10 @@ jobs:
         with:
           script: |
             const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
-            const title = `⚠️ Backup semanal de BD FALLÓ (run ${context.runId})`;
+            const title = `⚠️ Backup de BD FALLÓ (run ${context.runId})`;
             const body = [
-              'El workflow **Weekly DB Backup (per-cliente)** falló. Las bases de',
-              'clientes pueden haber quedado sin respaldo esta semana.',
+              'El workflow **Backup diario de las bases** falló. Las bases de clientes',
+              'pueden haber quedado sin respaldo hoy, o un volcado no se pudo restaurar.',
               '',
               `- Run: ${runUrl}`,
               `- Fecha (UTC): ${new Date().toISOString()}`,
@@ -91,7 +77,7 @@ jobs:
               '',
               'Qué revisar:',
               '- `DB_TARGETS` (tokens válidos y no rotados/revocados).',
-              '- `BACKUP_GPG_PASSPHRASE` presente.',
+              '- `BACKUP_GPG_PASSPHRASE` y `BACKUP_REPO_KEY` presentes.',
               '- Logs del run para ver qué cliente/paso falló.',
             ].join('\n');
             await github.rest.issues.create({
