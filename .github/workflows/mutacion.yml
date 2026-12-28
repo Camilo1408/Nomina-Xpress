@@ -1,0 +1,46 @@
+# Pruebas de mutación (stryker.config.mjs): cada lunes y a demanda, no en cada PR, porque
+# tardan. Cada módulo falla si su puntuación baja del mínimo; el informe queda como artefacto.
+name: Mutación
+
+on:
+  schedule:
+    - cron: "0 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutacion
+  cancel-in-progress: true
+
+jobs:
+  mutacion:
+    name: ${{ matrix.modulo }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        modulo: [nomina, propinas, historial, permisos]
+    env:
+      TURSO_DATABASE_URL: file:./ci.db
+      NEXTAUTH_SECRET: ci-only-not-a-real-secret-000000000000
+      NEXTAUTH_URL: http://localhost:3000
+      MODULO: ${{ matrix.modulo }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npm run test:mutation
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutacion-${{ matrix.modulo }}
+          path: reports/mutation/
+          retention-days: 30
+          if-no-files-found: warn

@@ -65,3 +65,7 @@ next-env.d.ts
 # Playwright (pruebas E2E)
 /test-results/
 /playwright-report/
+
+# Stryker (pruebas de mutación)
+/reports/
+/.stryker-tmp/

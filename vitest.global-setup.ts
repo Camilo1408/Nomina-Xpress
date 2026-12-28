@@ -8,7 +8,8 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
 
-export const TEST_DB_DIR = path.resolve(__dirname, "node_modules/.cache/nx-test");
+// Stryker corre varias copias a la vez con el mismo node_modules: cada una usa su carpeta.
+export const TEST_DB_DIR = path.resolve(__dirname, `node_modules/.cache/nx-test${process.env.STRYKER_MUTATOR_WORKER ?? ""}`);
 export const TEMPLATE_DB = path.join(TEST_DB_DIR, "template.db");
 
 export default function setup() {
