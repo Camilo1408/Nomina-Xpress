@@ -2,7 +2,8 @@
 // publicado, exclusividad al publicar y cambio de fecha sin perder turnos.
 //
 // Regla del propietario para el aviso: lo reciben TODOS los que figuran en el horario, con
-// turno o con descanso, les haya cambiado algo o no. Quien no tiene nada asignado, no.
+// turno o con descanso, les haya cambiado algo o no. Quien no tiene nada asignado, no, salvo
+// que esa edición lo haya dejado sin turnos.
 
 import { jsonRequest, resetDb, routeParams, seedTenant, type SeededTenant, type TestSession } from "@/test/db"; // primero: fija la base de pruebas
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -148,10 +149,23 @@ describe("Aviso al editar un horario ya publicado", () => {
     expect(avisados()).toEqual(["ana", "luis", "sara"]);
   });
 
-  it("quien queda sin ninguna celda en el horario editado ya no recibe el aviso", async () => {
+  it("a quien queda sin ninguna celda se le avisa, con un mensaje propio", async () => {
     const id = await publicado();
     await editar(id, { shifts: [turno(a.ana.id, "2026-11-02")] });
+    const mensajes = Object.fromEntries(enviados.map((e) => [e.endpoint, e.body]));
+    expect(Object.keys(mensajes).sort()).toEqual(["ana", "luis"]);
+    expect(mensajes.luis).toMatch(/ya no tienes turnos/i);
+    expect(mensajes.ana).not.toMatch(/ya no tienes turnos/i);
+    // Ya se le avisó: la siguiente edición no se lo repite.
+    enviados.length = 0;
+    await editar(id, { shifts: [turno(a.ana.id, "2026-11-03")] });
     expect(avisados()).toEqual(["ana"]);
+  });
+
+  it("quien queda sin turnos en un borrador no recibe aviso", async () => {
+    const { id } = await nuevo([turno(a.ana.id, "2026-11-02"), turno(a.luis.id, "2026-11-02")]);
+    await editar(id, { shifts: [turno(a.ana.id, "2026-11-02")] });
+    expect(avisados()).toEqual([]);
   });
 
   it("cambiar solo la fecha de inicio avisa a todos los que figuran; cambiar solo el nombre, a nadie", async () => {
@@ -177,6 +191,49 @@ describe("Aviso al editar un horario ya publicado", () => {
     const res = await editar(id, { shifts: [turno(a.ana.id, "2026-11-05")] });
     expect(res.status).toBe(200);
     expect((await prisma.scheduleShift.findMany({ where: { scheduleId: id } })).map((s) => s.date)).toEqual(["2026-11-05"]);
+  });
+});
+
+describe("Nada queda a medias", () => {
+  it("[A7] si falla el guardado de los turnos, el horario conserva los que tenía", async () => {
+    const { id } = await nuevo([turno(a.ana.id, "2026-11-02"), turno(a.luis.id, "2026-11-03")]);
+    await prisma.$executeRawUnsafe(`CREATE TRIGGER falla_turno BEFORE INSERT ON "ScheduleShift" BEGIN SELECT RAISE(ABORT, 'fallo simulado'); END`);
+    try {
+      await expect(editar(id, { name: "Otro", shifts: [turno(a.ana.id, "2026-11-04")] })).rejects.toThrow();
+    } finally {
+      await prisma.$executeRawUnsafe(`DROP TRIGGER falla_turno`);
+    }
+    const quedo = await prisma.schedule.findUniqueOrThrow({ where: { id }, include: { shifts: true } });
+    expect(quedo.name).toBe("Semana 45");
+    expect(quedo.shifts.map((s) => s.date).sort()).toEqual(["2026-11-02", "2026-11-03"]);
+  });
+
+  it("si falla el cambio de nombre, tampoco cambian los turnos", async () => {
+    const { id } = await nuevo([turno(a.ana.id, "2026-11-02")]);
+    await prisma.$executeRawUnsafe(`CREATE TRIGGER falla_nombre BEFORE UPDATE OF "name" ON "Schedule" BEGIN SELECT RAISE(ABORT, 'fallo simulado'); END`);
+    try {
+      await expect(editar(id, { name: "Otro", shifts: [turno(a.ana.id, "2026-11-04")] })).rejects.toThrow();
+    } finally {
+      await prisma.$executeRawUnsafe(`DROP TRIGGER falla_nombre`);
+    }
+    expect((await prisma.scheduleShift.findMany({ where: { scheduleId: id } })).map((s) => s.date)).toEqual(["2026-11-02"]);
+  });
+
+  it("[M6] dos publicaciones simultáneas dejan un solo horario publicado", async () => {
+    const uno = await nuevo([turno(a.ana.id, "2026-11-02")], { name: "Uno" });
+    const dos = await nuevo([turno(a.ana.id, "2026-11-09")], { name: "Dos" });
+    await Promise.all([publicar(uno.id), publicar(dos.id)]);
+    expect(await prisma.schedule.count({ where: { tenantId: a.tenantId, published: true } })).toBe(1);
+  });
+
+  it("un doble clic en Publicar deja el horario publicado y avisa una sola vez", async () => {
+    const { id } = await nuevo([turno(a.ana.id, "2026-11-02")]);
+    const pedir = () => publish(jsonRequest("POST", { published: true }), routeParams({ id }));
+    const res = await Promise.all([pedir(), pedir()]);
+    expect(res.map((r) => r.status)).toEqual([200, 200]);
+    expect((await prisma.schedule.findUniqueOrThrow({ where: { id } })).published).toBe(true);
+    expect(avisados()).toEqual(["ana"]);
+    expect(await prisma.auditLog.count({ where: { action: "PUBLISH" } })).toBe(1);
   });
 });
 

@@ -37,7 +37,7 @@ const historial: Record<string, () => Promise<unknown>> = {
     }),
   "ajustes de pago": () =>
     prisma.payAdjustment.create({
-      data: { tenantId: a.tenantId, employeeId: a.ana.id, periodStart: "2026-11-01", periodEnd: "2026-11-15", type: "ADDITION", amount: 5, description: "x" },
+      data: { tenantId: a.tenantId, employeeId: a.ana.id, periodStart: "2026-11-01", periodEnd: "2026-11-15", type: "BONUS", amount: 5, description: "x" },
     }),
 };
 
