@@ -11,6 +11,8 @@ Sistema web de gestión de nómina para restaurantes. **Cada cliente se desplieg
 - `npm run test:coverage` — Vitest con cobertura de `src/lib` y `src/app/api` (M-01, G4). Falla
   si las líneas cubiertas bajan del umbral de `vitest.config.ts`; el CI corre este comando.
   El umbral es de no retroceso: al subir la cobertura se sube el número, nunca se baja.
+- `propiedades*.test.ts` usan datos al azar (fast-check, CP-53). Si una falla, el caso mínimo que
+  imprime se agrega como prueba fija antes de corregir.
 - Las pruebas `*.db.test.ts` llaman a los handlers de las rutas contra una **SQLite real**:
   `vitest.global-setup.ts` aplica el schema a una base plantilla y `src/test/db.ts` la copia
   para cada archivo. **`@/test/db` debe ser el primer import** (fija `TURSO_DATABASE_URL` antes
@@ -262,6 +264,13 @@ Una variable nueva se agrega al esquema, a `ENV_KEYS` y a `.env.example` (una pr
 | `TURSO_DATABASE_URL` | En local apunta a `file:./dev.db` |
 | `NEXTAUTH_SECRET` | Secreto JWT (32+ chars) |
 | `NEXTAUTH_URL` | `http://localhost:3000` |
+
+### Operación
+- `/api/health` es pública y la consulta el monitor externo (`docs/operacion/MONITOREO.md`). Busca las
+  tablas de las últimas migraciones: al agregar una que el código necesite para arrancar, súmala ahí.
+- Migrar un cliente: workflow manual `migrate-db.yml` (`docs/operacion/DESPLIEGUES.md`). Un script
+  nuevo se agrega a la lista `MIGRACIONES` de `scripts/migrar-cliente.mjs` y a las opciones del workflow.
+- Simulacro de restauración: `scripts/verificar-backup.mjs` (`docs/operacion/BACKUP.md`).
 
 ### Producción (Vercel env vars)
 | Variable | Descripción |

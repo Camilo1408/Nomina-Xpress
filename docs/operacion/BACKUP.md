@@ -13,7 +13,7 @@ Run workflow**). Por cada cliente en `DB_TARGETS`:
 1. Vuelca la base con [`scripts/db-dump.mjs`](../../scripts/db-dump.mjs) (solo lectura,
    vía `@libsql/client`) a `backup-<cliente>-<fecha>.sql`.
 2. Lo cifra con GPG / AES-256 usando `BACKUP_GPG_PASSPHRASE`.
-3. Sube todos los `.gpg` como un artefacto con retención de **180 días (~6 meses)**.
+3. Sube todos los `.gpg` como un artefacto, que dura **90 días**.
 
 ## Secrets requeridos (GitHub → Settings → Secrets and variables → Actions)
 
@@ -34,15 +34,14 @@ Ejemplo de `DB_TARGETS` (una línea; incluye demo y cada cliente):
 > Los tokens quedan enmascarados en los logs (`::add-mask::`). `DB_TARGETS` es
 > también lo que usa [`migrate-db.yml`](../../.github/workflows/migrate-db.yml).
 
-## ⚠️ Requisito para que la retención llegue a 180 días
+## Cuánto duran los backups: 90 días
 
-GitHub **limita** la retención de artefactos al máximo del repositorio (por
-defecto **90 días**). Como el repo es **privado**, se puede subir hasta 400 días.
-Para obtener los 180:
+El workflow pedía 180, pero GitHub los recorta a **90 días**, el máximo en un repositorio
+público (comprobado el 27/12/2026 en la fecha de vencimiento de los artefactos). Si necesitas
+conservar uno más tiempo, descarga el archivo cifrado y guárdalo fuera de GitHub.
 
-**GitHub → Settings → Actions → General → Artifact and log retention** → subir a
-**≥ 180 días** y guardar. Sin esto, `retention-days: 180` se recorta al máximo del
-repo (el workflow no falla, pero solo retiene lo que el repo permita).
+En un repositorio público cualquier cuenta de GitHub puede descargar los artefactos. Lo que
+los protege es el cifrado: por eso la frase debe ser aleatoria y no salir del gestor.
 
 ## Genera la passphrase GPG
 
@@ -55,7 +54,7 @@ Guárdala en un gestor de contraseñas; sin ella el backup cifrado es irrecupera
 > **Incidente 2026-11-05:** la passphrase original se perdió (GitHub no permite leer
 > un secret después de guardarlo) y se generó una nueva. Los artefactos anteriores a la
 > ejecución `42074043553` (2026-11-05 17:24 UTC) **no se pueden descifrar** y expiran
-> solos a los 180 días. Ese es el primer backup restaurable con la frase nueva.
+> solos. Ese es el primer backup restaurable con la frase nueva.
 
 ### Rotar la passphrase
 
@@ -117,14 +116,15 @@ Alternativa con Turso CLI: `turso db shell "<url-destino>" < backup-....sql`.
 
 ### 4. Verificar sin tocar producción
 
-Restaura en una base **local** para inspeccionar sin riesgo:
+Con el archivo ya descifrado (paso 2):
 
 ```bash
-RESTORE_URL="file:./verify.db" RESTORE_CONFIRM=si \
-  node scripts/db-restore.mjs backup-cucina-fiori-YYYY-MM-DD.sql
+node scripts/verificar-backup.mjs backup-cucina-fiori-YYYY-MM-DD.sql
 ```
 
-El header del dump (`-- Tabla: X (N filas)`) indica los conteos esperados por tabla.
+Lo restaura en una base temporal de tu equipo, compara las filas de cada tabla con las que
+tenía al hacer el backup, revisa integridad y llaves foráneas, dice cuánto tardó y borra la
+copia. No se conecta a ninguna base remota. Requiere Node 24.
 
 ---
 
@@ -139,6 +139,18 @@ Verificado 2026-11-05: el backup **cifrado** de cucina-fiori (ejecución `420740
 se descifró con la passphrase nueva y se restauró en una base SQLite temporal: 26 tablas,
 `PRAGMA integrity_check` = `ok` y 0 violaciones de llave foránea.
 
-> **Simulacro trimestral (compuerta G15 del Plan de Calidad):** cada 90 días, descargar
-> el último artefacto, descifrarlo, restaurarlo en una base local y anotar aquí la fecha
-> y el resultado. Un backup que nunca se restauró no está verificado.
+## Simulacro trimestral (compuerta G15)
+
+Cada 90 días. Un backup que nunca se restauró no está verificado.
+
+1. Anota la hora y descarga el último artefacto (paso 1 de «Restaurar un backup»).
+2. Descífralo tú (paso 2). La frase no se comparte con nadie, tampoco con un asistente.
+3. Corre `scripts/verificar-backup.mjs` (paso 4).
+4. Borra el `.sql` descifrado: contiene datos personales.
+5. Agrega una fila. «Total» es desde la descarga hasta el resultado: lo que tardarías en
+   tener los datos de vuelta. No anotes conteos de filas del cliente: el repositorio es público.
+
+| Fecha | Ejecución del backup | Resultado | Duración del script | Total |
+|---|---|---|---|---|
+| 2026-11-05 | `42074043553` | Correcto (a mano, antes de existir el script) | no se midió | no se midió |
+| **vence 2027-02-03** | | | | |
