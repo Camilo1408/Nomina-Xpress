@@ -1,5 +1,5 @@
 import type { Employee, TimeEntry, PayAdjustment } from "@/generated/prisma";
-import { rateForDate, type RateLike } from "@/lib/employee-history";
+import { rateForDate, type RateLike, type ResolvedRate } from "@/lib/employee-history";
 import { todayColombia } from "@/lib/utils";
 
 /** Horas del periodo pagadas con una misma tarifa (RN-22). */
@@ -43,8 +43,12 @@ export interface PayrollResult {
   entries: TimeEntry[];
 }
 
+const MS_PER_HOUR = 1000 * 60 * 60;
+
+const workedMs = (checkIn: Date, checkOut: Date) => Math.max(0, checkOut.getTime() - checkIn.getTime());
+
 export function calculateHours(checkIn: Date, checkOut: Date): number {
-  return Math.max(0, (checkOut.getTime() - checkIn.getTime()) / (1000 * 60 * 60));
+  return workedMs(checkIn, checkOut) / MS_PER_HOUR;
 }
 
 export function calculatePayroll(
@@ -58,50 +62,41 @@ export function calculatePayroll(
     hourlyRateNormal: Number(employee.hourlyRateNormal),
     hourlyRateSpecial: Number(employee.hourlyRateSpecial),
   };
-  // Tramos por tarifa, con horas sin redondear (el redondeo va al final, como siempre).
-  const segments = new Map<string, Omit<RateSegment, "normalPay" | "specialPay">>();
-  let normalHours = 0;
-  let specialHours = 0;
+  // Tramos por tarifa. El tiempo se suma en milisegundos enteros y se divide una sola vez al
+  // final: sumando horas con decimales, el orden de los registros podía mover el pago 1 peso.
+  const segments = new Map<string, ResolvedRate & { normalMs: number; specialMs: number }>();
   let lastDate: string | null = null;
 
   for (const entry of entries) {
-    let hours = 0;
+    let ms = 0;
     // Primer turno
-    if (entry.checkOut) hours += calculateHours(entry.checkIn, entry.checkOut);
+    if (entry.checkOut) ms += workedMs(entry.checkIn, entry.checkOut);
     // Segundo turno (turno partido)
-    if (entry.checkIn2 && entry.checkOut2) hours += calculateHours(entry.checkIn2, entry.checkOut2);
+    if (entry.checkIn2 && entry.checkOut2) ms += workedMs(entry.checkIn2, entry.checkOut2);
 
     const rate = rateForDate(rates, entry.date, fallback);
     const key = rate.effectiveFrom ?? "";
-    const seg = segments.get(key) ?? { ...rate, normalHours: 0, specialHours: 0 };
-    if (entry.isSpecial) {
-      specialHours += hours;
-      seg.specialHours += hours;
-    } else {
-      normalHours += hours;
-      seg.normalHours += hours;
-    }
+    const seg = segments.get(key) ?? { ...rate, normalMs: 0, specialMs: 0 };
+    if (entry.isSpecial) seg.specialMs += ms;
+    else seg.normalMs += ms;
     segments.set(key, seg);
     if (!lastDate || entry.date > lastDate) lastDate = entry.date;
   }
 
-  const rateSegments: RateSegment[] = [...segments.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([, seg]) => ({
-      ...seg,
-      normalHours: Math.round(seg.normalHours * 100) / 100,
-      specialHours: Math.round(seg.specialHours * 100) / 100,
-      normalPay: Math.round(seg.normalHours * seg.hourlyRateNormal),
-      specialPay: Math.round(seg.specialHours * seg.hourlyRateSpecial),
-    }));
+  const ordered = [...segments.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, seg]) => seg);
+  const roundedHours = (ms: number) => Math.round((ms / MS_PER_HOUR) * 100) / 100;
+  const rateSegments: RateSegment[] = ordered.map(({ normalMs, specialMs, ...rate }) => ({
+    ...rate,
+    normalHours: roundedHours(normalMs),
+    specialHours: roundedHours(specialMs),
+    normalPay: Math.round((normalMs * rate.hourlyRateNormal) / MS_PER_HOUR),
+    specialPay: Math.round((specialMs * rate.hourlyRateSpecial) / MS_PER_HOUR),
+  }));
 
-  let normalPayRaw = 0;
-  let specialPayRaw = 0;
-  for (const seg of segments.values()) {
-    normalPayRaw += seg.normalHours * seg.hourlyRateNormal;
-    specialPayRaw += seg.specialHours * seg.hourlyRateSpecial;
-  }
-  const grossPay = normalPayRaw + specialPayRaw;
+  const sum = (pick: (seg: (typeof ordered)[number]) => number) => ordered.reduce((s, seg) => s + pick(seg), 0);
+  const normalValue = sum((seg) => seg.normalMs * seg.hourlyRateNormal);
+  const specialValue = sum((seg) => seg.specialMs * seg.hourlyRateSpecial);
+  const grossPay = (normalValue + specialValue) / MS_PER_HOUR;
 
   // Tarifa que se muestra como "la del periodo": la del último registro (sin registros, la de hoy).
   const shown = rateForDate(rates, lastDate ?? todayColombia(), fallback);
@@ -125,12 +120,12 @@ export function calculatePayroll(
   return {
     employeeId: employee.id,
     employeeName: employee.name,
-    normalHours: Math.round(normalHours * 100) / 100,
-    specialHours: Math.round(specialHours * 100) / 100,
+    normalHours: roundedHours(sum((seg) => seg.normalMs)),
+    specialHours: roundedHours(sum((seg) => seg.specialMs)),
     hourlyRateNormal: rateNormal,
     hourlyRateSpecial: rateSpecial,
-    normalPay: Math.round(normalPayRaw),
-    specialPay: Math.round(specialPayRaw),
+    normalPay: Math.round(normalValue / MS_PER_HOUR),
+    specialPay: Math.round(specialValue / MS_PER_HOUR),
     rateSegments,
     grossPay: Math.round(grossPay),
     adjustments: adjustmentDetails,
