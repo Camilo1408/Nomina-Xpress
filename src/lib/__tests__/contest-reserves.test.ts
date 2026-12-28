@@ -126,6 +126,22 @@ describe("invariante total = menaje + reservas + neto", () => {
 // ─── El neto se reparte completo ─────────────────────────────────────────────
 
 describe("reparto exacto del neto", () => {
+  it("el orden de la lista no mueve ni un peso, aunque una parte quede justo en el límite", () => {
+    // Encontrado por las pruebas de propiedades (CP-53): al sumar con decimales, el total
+    // dependía del orden y dos personas podían intercambiar un peso.
+    const horas: Array<[number, number]> = [[7.25, 69], [5.25, 45], [14, 51], [6, 51], [13.25, 3], [12, 66], [14.25, 95]];
+    const gente = horas.map(([hoursWorked, tipPercent], i) => ({ id: `e${i}`, name: "x", hoursWorked, tipPercent }));
+    const montos = (lista: typeof gente) =>
+      Object.fromEntries(calculateTips(19_999_980, lista).distributions.map((d) => [d.employeeId, d.amount]));
+    const esperado = montos(gente);
+    for (let i = 0; i < gente.length; i++) {
+      const girada = [...gente.slice(i), ...gente.slice(0, i)];
+      expect(montos(girada)).toEqual(esperado);
+      expect(montos(girada.reverse())).toEqual(esperado);
+    }
+    expect(Object.values(esperado).reduce((x, y) => x + y, 0)).toBe(17_999_982);
+  });
+
   const iguales = (n: number): TipEmployeeInput[] =>
     Array.from({ length: n }, (_, i) => ({ id: `e${i}`, name: `E${i}`, hoursWorked: 8, tipPercent: 100 }));
 
