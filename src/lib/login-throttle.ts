@@ -151,6 +151,19 @@ export async function clearThrottle(store: ThrottleStore, keys: ThrottleKeys): P
   await store.remove([keys.userIp, keys.user]);
 }
 
+/**
+ * Si la tabla de intentos falla (p. ej. la migración aún no corrió en esa base),
+ * la operación sigue sin límite: dejar a todos fuera es peor. Queda en el log.
+ */
+export async function failOpen<T>(label: string, fn: () => Promise<T>, fallback: T): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    console.error(`[login-throttle] ${label}: sin límite de intentos para este request`, err);
+    return fallback;
+  }
+}
+
 /** Almacén real: tabla LoginThrottle (ver prisma/turso-migrate-login-throttle.mjs). */
 export const prismaThrottleStore: ThrottleStore = {
   async get(key) {

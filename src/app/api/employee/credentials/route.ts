@@ -7,6 +7,7 @@ import bcrypt from "bcryptjs";
 import { logAudit } from "@/lib/audit";
 import { newPasswordSchema } from "@/lib/password-policy";
 import { clearLoginLock } from "@/lib/login-throttle";
+import { rejectWrongPassword } from "@/lib/current-password";
 import { forbidden, readJsonBody, unauthorized } from "@/lib/api-response";
 
 const schema = z.object({
@@ -32,8 +33,8 @@ export async function PUT(req: Request) {
   });
   if (!user) return NextResponse.json({ error: "Usuario no encontrado" }, { status: 404 });
 
-  const valid = await bcrypt.compare(parsed.data.currentPassword, user.passwordHash);
-  if (!valid) return NextResponse.json({ error: "Contraseña actual incorrecta" }, { status: 401 });
+  const rejected = await rejectWrongPassword(req, user, parsed.data.currentPassword);
+  if (rejected) return rejected;
 
   const passwordHash = await bcrypt.hash(parsed.data.newPassword, 12);
   // RN-19: cerrar las sesiones en todos los dispositivos (la UI ya cierra la actual).
