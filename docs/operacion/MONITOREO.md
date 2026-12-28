@@ -37,5 +37,7 @@ Crea un monitor temporal a una dirección que no exista, por ejemplo
 1. Abre `/api/health` del cliente. Si ya da `200`, fue un corte breve.
 2. Vercel → proyecto → **Logs**, busca `[health]`.
    - `no such table` o `no such column`: falta una migración. Ver [DESPLIEGUES.md](DESPLIEGUES.md).
+     Si la tabla es `LoginThrottle`, la aplicación sigue funcionando pero sin límite de intentos
+     de contraseña: corre la migración `login-throttle`; no hace falta volver al despliegue anterior.
    - `la base no respondió`: revisa el estado de Turso.
 3. Si empezó justo después de un despliegue, vuelve al anterior desde Vercel (**Instant Rollback**).
