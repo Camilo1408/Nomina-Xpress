@@ -39,6 +39,8 @@ export function ResultsModal({
   const [tieWinner, setTieWinner] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  // Hay resultados escritos que aún no están en el servidor.
+  const [dirty, setDirty] = useState(false);
 
   const criteria = item.criteria as ContestCriteria;
   const esManual = criteria === "SELECCION_MANUAL";
@@ -51,7 +53,6 @@ export function ResultsModal({
         fetch(`/api/admin/contests/${contestId}`),
       ]);
       const emps = await empRes.json().catch(() => []);
-      setEmployees((Array.isArray(emps) ? emps : []).filter((e: Employee) => e.active));
 
       const det = await detRes.json().catch(() => null);
       const fresh = det?.contest?.items?.find((i: ContestItem) => i.id === item.id);
@@ -61,6 +62,9 @@ export function ResultsModal({
         vals[r.employeeId] = String(r.value);
         if (r.achievedAt) fechas[r.employeeId] = String(r.achievedAt).slice(0, 10);
       }
+      // Quien ya tiene un resultado sigue en la lista aunque se haya retirado: al guardar, el
+      // servidor quita del ítem a los que no se envían.
+      setEmployees((Array.isArray(emps) ? emps : []).filter((e: Employee) => e.active || e.id in vals));
       setValues(vals);
       setAchieved(fechas);
       setLoading(false);
@@ -76,13 +80,24 @@ export function ResultsModal({
   const conResultado = employees.filter((e) => values[e.id] !== undefined && values[e.id] !== "");
   const califican = conResultado.filter((e) => cumple(values[e.id]));
 
-  async function guardarResultados() {
+  /** Al cambiar un resultado, el empate que mostró el servidor deja de valer. */
+  function editado() {
+    setDirty(true);
+    setTied([]);
+    setTieWinner("");
+  }
+
+  /** Guarda lo que se ve en la tabla. Devuelve cuántos alcanzan la meta, o null si falló. */
+  async function enviarResultados(): Promise<{ total: number; califican: number } | null> {
     const results = conResultado.map((e) => ({
       employeeId: e.id,
       value: parseFloat(values[e.id]),
       achievedAt: achieved[e.id] ? new Date(`${achieved[e.id]}T12:00:00`).toISOString() : null,
     }));
-    if (results.length === 0) return toast.error("Registra al menos un resultado");
+    if (results.length === 0) {
+      toast.error("Registra al menos un resultado");
+      return null;
+    }
 
     setSaving(true);
     const res = await fetch(`/api/admin/contests/${contestId}/items/${item.id}/results`, {
@@ -92,14 +107,24 @@ export function ResultsModal({
     });
     setSaving(false);
     const data = await res.json().catch(() => null);
-    if (!res.ok) return toast.error(data?.error?.message ?? "No se pudieron guardar los resultados");
-    setTied([]);
-    setTieWinner("");
-    toast.success(`${results.length} resultado(s) guardados · ${data?.qualifiedCount ?? 0} alcanzan la meta`);
+    if (!res.ok) {
+      toast.error(data?.error?.message ?? "No se pudieron guardar los resultados");
+      return null;
+    }
+    setDirty(false);
+    return { total: results.length, califican: data?.qualifiedCount ?? 0 };
+  }
+
+  async function guardarResultados() {
+    const guardado = await enviarResultados();
+    if (!guardado) return;
+    toast.success(`${guardado.total} resultado(s) guardados · ${guardado.califican} alcanzan la meta`);
     onSaved();
   }
 
   async function adjudicar() {
+    // El premio se decide con lo guardado: si hay cambios sin guardar, se guardan primero.
+    if (dirty && !(await enviarResultados())) return;
     const elegidos = tieWinner ? [tieWinner] : manualIds;
     setSaving(true);
     const res = await fetch(`/api/admin/contests/${contestId}/items/${item.id}/award`, {
@@ -180,16 +205,16 @@ export function ResultsModal({
                                 className="accent-[#C1643F]" />
                             </td>
                           )}
-                          <td className="px-3 py-2 text-[#2C1F15]">{e.name}</td>
+                          <td className="px-3 py-2 text-[#2C1F15]">{e.name}{!e.active && <span className="text-xs text-[#A08878]"> · retirado</span>}</td>
                           <td className="px-3 py-2">
                             <input type="number" step="any" value={v}
-                              onChange={(ev) => setValues((p) => ({ ...p, [e.id]: ev.target.value }))}
+                              onChange={(ev) => { setValues((p) => ({ ...p, [e.id]: ev.target.value })); editado(); }}
                               placeholder="—" className={inputCls} />
                           </td>
                           {usaFecha && (
                             <td className="px-3 py-2">
                               <input type="date" value={achieved[e.id] ?? ""}
-                                onChange={(ev) => setAchieved((p) => ({ ...p, [e.id]: ev.target.value }))}
+                                onChange={(ev) => { setAchieved((p) => ({ ...p, [e.id]: ev.target.value })); editado(); }}
                                 className={inputCls} />
                             </td>
                           )}
@@ -255,7 +280,7 @@ export function ResultsModal({
               <Button onClick={adjudicar}
                 disabled={saving || loading || contestStatus !== "FINALIZADO" || califican.length === 0 || (tied.length > 0 && !tieWinner)}
                 className="bg-[#C1643F] hover:bg-[#A8522F] text-[#FAF7F2] gap-1.5">
-                <Trophy className="w-4 h-4" /> Adjudicar premio
+                <Trophy className="w-4 h-4" /> {dirty ? "Guardar y adjudicar" : "Adjudicar premio"}
               </Button>
             </>
           )}
