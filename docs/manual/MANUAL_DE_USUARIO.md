@@ -319,8 +319,9 @@ propinas** de los días del concurso, no del restaurante.
 2. **Activar**. Los días ya registrados del rango se recalculan; antes de confirmar ves el
    efecto día por día.
 3. Al terminar, **Finalizar y congelar**: el premio ya no cambia.
-4. En cada ítem, **Resultados**: escribe el resultado de cada persona, pulsa **Guardar
-   resultados** y luego adjudica el premio.
+4. En cada ítem, **Resultados**: escribe el resultado de cada persona y pulsa **Guardar y
+   adjudicar**. Quien se retiró con un resultado guardado sigue en la lista, marcado como
+   «retirado».
 
 - **Empate:** si dos o más personas quedan en el primer puesto de un ítem de ganador único, el
   sistema te pide elegir quién recibe el premio. Solo se puede elegir entre los empatados.
@@ -345,7 +346,11 @@ propinas** de los días del concurso, no del restaurante.
    - **A quién aplica:** *Todos*, *Nómina*, *Turno* o *Específico* (empleados que elijas).
    - **Frecuencia:** *Quincenal* o *Mensual* (y si es mensual: primera quincena, segunda o dividido).
    - **Monto** (si es Estándar) o **asignaciones por empleado** (si es Por empleado).
-3. Guarda y **actívalo**.
+3. En **Rige desde la quincena** elige desde cuándo se aplica (por defecto, la actual) y guarda.
+
+**Cambiar el valor, a quién aplica o el estado:** edítalo (o usa el botón de encendido) y elige
+desde qué quincena rige el cambio. Las anteriores conservan el valor que tenían. Puedes
+programarlo para una quincena futura: la tarjeta muestra qué rige hoy.
 
 **Datos requeridos:** nombre, tipo, alcance, frecuencia y monto/asignaciones.
 **Resultado esperado:** en el **Reporte de Nómina** de cada quincena, el bono/descuento
@@ -354,7 +359,12 @@ aparece aplicado a los empleados que corresponde, sin registrarlo manualmente ca
 **Errores / situaciones comunes:**
 - Un bono **mensual de segunda quincena** no aparece en la primera (es normal).
 - Un bono **Por empleado** sin asignación/monto no se aplica a ese empleado.
-- Un bono **inactivo** no se aplica.
+- Un bono **inactivo** no se aplica desde la quincena en que se desactivó.
+- Si eliges una quincena **pasada**, cambian los reportes desde esa fecha, aunque ya se hayan
+  pagado. La pantalla lo avisa.
+- Un cambio **reemplaza** los que hubiera después de su quincena. La pantalla también lo avisa.
+- **No se puede eliminar** uno que ya se aplicó en quincenas anteriores: desactívalo.
+- A una persona **retirada** se le aplican, completos, hasta la quincena en que salió.
 
 **Recomendación:** usa bonos/descuentos para lo recurrente (auxilio de transporte, cuota
 de préstamo) y los **ajustes de pago** (sección 10) para casos puntuales de un período.

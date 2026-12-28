@@ -24,13 +24,15 @@ describe("GET /api/health", () => {
     const consola = vi.spyOn(console, "error").mockImplementation(() => {});
     for (const [romper, arreglar] of [
       [`ALTER TABLE "EmployeeTipPercent" RENAME TO "x"`, `ALTER TABLE "x" RENAME TO "EmployeeTipPercent"`],
+      [`ALTER TABLE "BonusVersion" RENAME TO "x"`, `ALTER TABLE "x" RENAME TO "BonusVersion"`],
+      [`ALTER TABLE "DiscountVersion" RENAME TO "x"`, `ALTER TABLE "x" RENAME TO "DiscountVersion"`],
       [`ALTER TABLE "User" RENAME COLUMN "sessionVersion" TO "x"`, `ALTER TABLE "User" RENAME COLUMN "x" TO "sessionVersion"`],
     ]) {
       await prisma.$executeRawUnsafe(romper);
       expect(await consultar()).toEqual({ estado: 503, cache: "no-store", cuerpo: '{"ok":false}' });
       await prisma.$executeRawUnsafe(arreglar);
     }
-    expect(consola).toHaveBeenCalledTimes(2);
+    expect(consola).toHaveBeenCalledTimes(4);
     consola.mockRestore();
     expect((await consultar()).estado).toBe(200);
   });

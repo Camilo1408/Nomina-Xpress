@@ -26,6 +26,13 @@ import {
   type BonusValueType,
 } from "@/lib/bonuses";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import {
+  QuincenaSelect,
+  ToggleVigenciaDialog,
+  defaultQuincena,
+  vigenciaLabel,
+} from "@/components/admin/FixedItemVigencia";
+import type { FixedItemVersionLike } from "@/lib/fixed-items";
 
 interface EmployeeLite {
   id: string;
@@ -52,6 +59,7 @@ interface BonusRow {
   monthlyMode: BonusMonthlyMode | null;
   active: boolean;
   assignments: AssignmentRow[];
+  versions: FixedItemVersionLike[];
 }
 
 interface BonusManagerProps {
@@ -76,8 +84,7 @@ export function BonusManager({ employees, canCreate, canEdit, canDelete }: Bonus
   const [editing, setEditing] = useState<BonusRow | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [confirmBonus, setConfirmBonus] = useState<BonusRow | null>(null);
-
-  const activeEmployees = useMemo(() => employees.filter((e) => e.active), [employees]);
+  const [toggling, setToggling] = useState<BonusRow | null>(null);
 
   const fetchBonuses = useCallback(async () => {
     setLoading(true);
@@ -99,11 +106,12 @@ export function BonusManager({ employees, canCreate, canEdit, canDelete }: Bonus
     fetchBonuses();
   }
 
-  async function toggleActive(b: BonusRow) {
+  async function toggleActive(b: BonusRow, effectiveFrom: string) {
+    setToggling(null);
     const res = await fetch(`/api/admin/bonuses/${b.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ active: !b.active }),
+      body: JSON.stringify({ active: !b.active, effectiveFrom }),
     });
     if (res.ok) {
       toast.success(b.active ? "Bono desactivado" : "Bono activado");
@@ -121,7 +129,8 @@ export function BonusManager({ employees, canCreate, canEdit, canDelete }: Bonus
       toast.success("Bono eliminado");
       fetchBonuses();
     } else {
-      toast.error("Error al eliminar");
+      const data = await res.json().catch(() => null);
+      toast.error(data?.error?.message ?? "Error al eliminar");
     }
   }
 
@@ -166,7 +175,7 @@ export function BonusManager({ employees, canCreate, canEdit, canDelete }: Bonus
               {showForm ? (
                 <BonusForm
                   editing={editing}
-                  employees={activeEmployees}
+                  employees={employees}
                   onCancel={() => setShowForm(false)}
                   onSaved={() => {
                     setShowForm(false);
@@ -201,7 +210,7 @@ export function BonusManager({ employees, canCreate, canEdit, canDelete }: Bonus
                           canEdit={canEdit}
                           canDelete={canDelete}
                           onEdit={() => openEdit(b)}
-                          onToggle={() => toggleActive(b)}
+                          onToggle={() => setToggling(b)}
                           onDelete={() => setConfirmBonus(b)}
                         />
                       ))}
@@ -214,10 +223,21 @@ export function BonusManager({ employees, canCreate, canEdit, canDelete }: Bonus
         </div>
       )}
 
+      {toggling && (
+        <ToggleVigenciaDialog
+          itemName={toggling.name}
+          kind="bono"
+          active={toggling.active}
+          versions={toggling.versions}
+          onConfirm={(from) => toggleActive(toggling, from)}
+          onCancel={() => setToggling(null)}
+        />
+      )}
+
       <ConfirmDialog
         open={!!confirmBonus}
         title="Eliminar bono"
-        description={confirmBonus ? `¿Eliminar el bono "${confirmBonus.name}"? Esta acción no afecta reportes ya descargados.` : ""}
+        description={confirmBonus ? `¿Eliminar el bono "${confirmBonus.name}"? Solo se puede si todavía no se aplicó en quincenas anteriores.` : ""}
         confirmLabel="Eliminar"
         variant="danger"
         onConfirm={deleteBonus}
@@ -270,6 +290,7 @@ function BonusCard({
               <span>· {bonus.assignments.length} empleado{bonus.assignments.length !== 1 ? "s" : ""}</span>
             )}
           </div>
+          {vigenciaLabel(bonus.versions) && <p className="text-xs text-[#7A6358] mt-1">{vigenciaLabel(bonus.versions)}</p>}
         </div>
         <div className="flex items-center gap-1 flex-shrink-0">
           {canEdit && (
@@ -298,7 +319,7 @@ function BonusCard({
 
 function BonusForm({
   editing,
-  employees,
+  employees: allEmployees,
   onCancel,
   onSaved,
 }: {
@@ -315,6 +336,14 @@ function BonusForm({
   const [frequency, setFrequency] = useState<BonusFrequency>(editing?.frequency ?? "BIWEEKLY");
   const [monthlyMode, setMonthlyMode] = useState<BonusMonthlyMode>(editing?.monthlyMode ?? "SPLIT");
   const [active, setActive] = useState(editing?.active ?? true);
+  // Los activos, más los retirados que ya lo tenían: si se quitaran de la lista, editarlo les
+  // borraría la quincena en que salieron.
+  const employees = useMemo(
+    () => allEmployees.filter((e) => e.active || editing?.assignments.some((a) => a.employeeId === e.id)),
+    [allEmployees, editing]
+  );
+  const versions = editing?.versions ?? [];
+  const [effectiveFrom, setEffectiveFrom] = useState(() => defaultQuincena(versions));
   const [saving, setSaving] = useState(false);
 
   // Membresía para SPECIFIC
@@ -379,6 +408,7 @@ function BonusForm({
       frequency,
       monthlyMode: frequency === "MONTHLY" ? monthlyMode : null,
       active,
+      effectiveFrom,
       assignments: buildAssignments(),
     };
 
@@ -602,6 +632,8 @@ function BonusForm({
         <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} className="accent-[#C1643F]" />
         <span className="text-sm text-[#2C1F15]">Bono activo (se aplica a los cálculos de pago)</span>
       </label>
+
+      <QuincenaSelect id="bonus-quincena" value={effectiveFrom} onChange={setEffectiveFrom} versions={versions} />
 
       <div className="flex flex-col-reverse sm:flex-row gap-3 pt-2 border-t border-[#F2EDE6]">
         <Button type="button" variant="outline" onClick={onCancel} className="border-[#E0D5CA] w-full sm:w-auto">

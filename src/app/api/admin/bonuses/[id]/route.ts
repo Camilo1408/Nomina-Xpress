@@ -2,14 +2,18 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { bonusInputSchema } from "@/lib/bonus-validation";
+import { bonusInputSchema, quincenaDate } from "@/lib/bonus-validation";
+import { saveFixedItemVersion } from "@/lib/fixed-item-service";
+import { configOfRow, quincenaStart, wasActiveBefore } from "@/lib/fixed-items";
+import { serialTransaction } from "@/lib/serial-transaction";
+import { todayColombia } from "@/lib/utils";
 import { logAudit } from "@/lib/audit";
 import { sessionCan } from "@/lib/get-permissions";
 import { PERMISSIONS } from "@/lib/permission-keys";
 import { forbidden, readJsonBody, unauthorized } from "@/lib/api-response";
 
 // Schema parcial para toggles ligeros (activar/desactivar) sin reenviar todo el bono.
-const patchSchema = z.object({ active: z.boolean() });
+const patchSchema = z.object({ active: z.boolean(), effectiveFrom: quincenaDate.optional() });
 
 // PUT — editar bono completo.
 export async function PUT(
@@ -51,8 +55,9 @@ export async function PUT(
     data.assignmentType === "SPECIFIC" || data.valueType === "PER_EMPLOYEE";
 
   // Reemplazo total de asignaciones para reflejar el estado del formulario.
-  await prisma.$transaction([
-    prisma.bonus.update({
+  const effectiveFrom = await serialTransaction(tenantId, async (tx) => {
+    const before = await tx.bonus.findUniqueOrThrow({ where: { id }, include: { assignments: { where: { active: true } } } });
+    await tx.bonus.update({
       where: { id },
       data: {
         name: data.name,
@@ -62,32 +67,34 @@ export async function PUT(
         assignmentType: data.assignmentType,
         frequency: data.frequency,
         monthlyMode: data.frequency === "MONTHLY" ? data.monthlyMode ?? null : null,
-        active: data.active ?? existing.active,
+        active: data.active ?? before.active,
       },
-    }),
-    prisma.bonusAssignment.deleteMany({ where: { bonusId: id } }),
-    ...(needsAssignments && empIds.length > 0
-      ? [
-          prisma.bonusAssignment.createMany({
-            data: data.assignments.map((a) => ({
-              tenantId,
-              bonusId: id,
-              employeeId: a.employeeId,
-              amount: data.valueType === "PER_EMPLOYEE" ? a.amount ?? null : null,
-            })),
-          }),
-        ]
-      : []),
-  ]);
+    });
+    await tx.bonusAssignment.deleteMany({ where: { bonusId: id } });
+    if (needsAssignments && empIds.length > 0) {
+      await tx.bonusAssignment.createMany({
+        data: data.assignments.map((a) => ({
+          tenantId,
+          bonusId: id,
+          employeeId: a.employeeId,
+          amount: data.valueType === "PER_EMPLOYEE" ? a.amount ?? null : null,
+        })),
+      });
+    }
+    const after = await tx.bonus.findUniqueOrThrow({ where: { id }, include: { assignments: true } });
+    return saveFixedItemVersion(tx, "BONUS", {
+      tenantId, itemId: id, previous: configOfRow(before), next: configOfRow(after), effectiveFrom: data.effectiveFrom, userId: session.user.id,
+    });
+  });
 
   await logAudit(req, session, {
     action: "UPDATE",
     module: "BONUSES",
     entityId: id,
     entityLabel: data.name,
-    description: `Editó el bono "${existing.name}"`,
+    description: `Editó el bono "${existing.name}"${effectiveFrom ? `, desde la quincena del ${effectiveFrom}` : ""}`,
     before: { name: existing.name, amount: existing.amount, valueType: existing.valueType, assignmentType: existing.assignmentType, frequency: existing.frequency, active: existing.active },
-    after: { name: data.name, amount: data.amount, valueType: data.valueType, assignmentType: data.assignmentType, frequency: data.frequency },
+    after: { name: data.name, amount: data.amount, valueType: data.valueType, assignmentType: data.assignmentType, frequency: data.frequency, ...(effectiveFrom ? { effectiveFrom } : {}) },
   });
 
   return NextResponse.json({ success: true });
@@ -112,32 +119,35 @@ export async function PATCH(
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   }
 
-  const existing = await prisma.bonus.findFirst({ where: { id, tenantId } });
-  const updated = await prisma.bonus.updateMany({
-    where: { id, tenantId },
-    data: { active: parsed.data.active },
+  const change = await serialTransaction(tenantId, async (tx) => {
+    const row = await tx.bonus.findFirst({ where: { id, tenantId }, include: { assignments: { where: { active: true } } } });
+    if (!row) return null;
+    await tx.bonus.update({ where: { id }, data: { active: parsed.data.active } });
+    const previous = configOfRow(row);
+    const effectiveFrom = await saveFixedItemVersion(tx, "BONUS", {
+      tenantId, itemId: id, previous, next: { ...previous, active: parsed.data.active },
+      effectiveFrom: parsed.data.effectiveFrom, userId: session.user.id,
+    });
+    return { existing: row, effectiveFrom };
   });
-  if (updated.count === 0) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
-  }
+  if (!change) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const { existing, effectiveFrom } = change;
 
   await logAudit(req, session, {
     action: parsed.data.active ? "ACTIVATE" : "DEACTIVATE",
     module: "BONUSES",
     entityId: id,
-    entityLabel: existing?.name ?? id,
-    description: `${parsed.data.active ? "Activó" : "Desactivó"} el bono "${existing?.name ?? id}"`,
-    before: { active: existing?.active },
-    after: { active: parsed.data.active },
+    entityLabel: existing.name,
+    description: `${parsed.data.active ? "Activó" : "Desactivó"} el bono "${existing.name}"${effectiveFrom ? `, desde la quincena del ${effectiveFrom}` : ""}`,
+    before: { active: existing.active },
+    after: { active: parsed.data.active, ...(effectiveFrom ? { effectiveFrom } : {}) },
   });
 
   return NextResponse.json({ success: true });
 }
 
-// DELETE — eliminar bono. Solo full admin.
-// Seguro porque los bonos se calculan de forma stateless: no hay filas históricas
-// que referencien el bono (los PDF/Excel ya generados son archivos inmutables).
-// Las asignaciones se borran en cascada (onDelete: Cascade).
+// DELETE — eliminar bono. Solo si ninguna quincena anterior a la actual lo aplicó: los
+// reportes se recalculan, así que borrarlo cambiaría lo que ya se pagó. Para eso se desactiva.
 export async function DELETE(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -148,19 +158,29 @@ export async function DELETE(
   const { id } = await params;
   const tenantId = session.user.tenantId;
 
-  const existing = await prisma.bonus.findFirst({ where: { id, tenantId } });
-  const deleted = await prisma.bonus.deleteMany({ where: { id, tenantId } });
-  if (deleted.count === 0) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const outcome = await serialTransaction(tenantId, async (tx) => {
+    const row = await tx.bonus.findFirst({ where: { id, tenantId }, include: { versions: true } });
+    if (!row) return "NOT_FOUND" as const;
+    if (wasActiveBefore(row.versions, quincenaStart(todayColombia()), row)) return "HAS_HISTORY" as const;
+    await tx.bonus.delete({ where: { id } });
+    return { id: row.id, name: row.name, amount: row.amount, valueType: row.valueType, assignmentType: row.assignmentType, frequency: row.frequency, active: row.active };
+  });
+  if (outcome === "NOT_FOUND") return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (outcome === "HAS_HISTORY") {
+    return NextResponse.json(
+      { error: { message: "Este bono ya se aplicó en quincenas anteriores y eliminarlo cambiaría esos reportes. Desactívalo desde la quincena que quieras." } },
+      { status: 409 }
+    );
   }
+  const existing = outcome;
 
   await logAudit(req, session, {
     action: "DELETE",
     module: "BONUSES",
     entityId: id,
-    entityLabel: existing?.name ?? id,
-    description: `Eliminó el bono "${existing?.name ?? id}"`,
-    before: existing ?? undefined,
+    entityLabel: existing.name,
+    description: `Eliminó el bono "${existing.name}"`,
+    before: existing,
   });
 
   return NextResponse.json({ success: true });

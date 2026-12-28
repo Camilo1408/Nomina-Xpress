@@ -114,13 +114,13 @@ const ADJUSTMENTS = [
 ];
 
 const BONUSES = [
-  { id: "b1", name: "Auxilio de Transporte", description: null, valueType: "STANDARD", amount: 100_000, assignmentType: "PAYROLL", frequency: "BIWEEKLY", monthlyMode: null, assignments: [] },
-  { id: "b2", name: "Dias de descanso", description: null, valueType: "STANDARD", amount: 94_800, assignmentType: "PAYROLL", frequency: "BIWEEKLY", monthlyMode: null, assignments: [] },
-  { id: "b3", name: "Bono Quincenal", description: null, valueType: "STANDARD", amount: 200_000, assignmentType: "PAYROLL", frequency: "BIWEEKLY", monthlyMode: null, assignments: [] },
+  { id: "b1", name: "Auxilio de Transporte", description: null, valueType: "STANDARD", amount: 100_000, assignmentType: "PAYROLL", frequency: "BIWEEKLY", monthlyMode: null, active: true, assignments: [] },
+  { id: "b2", name: "Dias de descanso", description: null, valueType: "STANDARD", amount: 94_800, assignmentType: "PAYROLL", frequency: "BIWEEKLY", monthlyMode: null, active: true, assignments: [] },
+  { id: "b3", name: "Bono Quincenal", description: null, valueType: "STANDARD", amount: 200_000, assignmentType: "PAYROLL", frequency: "BIWEEKLY", monthlyMode: null, active: true, assignments: [] },
 ];
 
 const DISCOUNTS = [
-  { id: "d1", name: "Pension", description: null, valueType: "STANDARD", amount: 28_470, assignmentType: "PAYROLL", frequency: "BIWEEKLY", monthlyMode: null, assignments: [] },
+  { id: "d1", name: "Pension", description: null, valueType: "STANDARD", amount: 28_470, assignmentType: "PAYROLL", frequency: "BIWEEKLY", monthlyMode: null, active: true, assignments: [] },
 ];
 
 const TIPS = [

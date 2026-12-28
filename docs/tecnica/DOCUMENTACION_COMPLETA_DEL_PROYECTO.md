@@ -317,6 +317,7 @@ Otros comandos: `npm run build` (incluye `prisma generate`), `npm run start`,
 | **Schedule** / **ScheduleShift** | Horario semanal publicable y sus turnos por empleado/día (con posible segundo bloque). |
 | **PayAdjustment** | Ajuste puntual de pago por período: `type` `BONUS`/`DISCOUNT`, `amount`, `description`. |
 | **TipEntry** / **TipDistribution** | Propina de un día (total, menaje, neto, período) y su reparto por empleado (horas, %, horas efectivas, monto). |
+| **BonusVersion** / **DiscountVersion** | Historial con vigencia de cada bono o descuento: `effectiveFrom` (día 01 o 16) y `config` (JSON con valor, alcance, frecuencia, estado y asignaciones). Es lo que usan los cálculos; la fila guarda el último cambio. |
 | **Bonus** / **BonusAssignment** | Bono configurable (STANDARD/PER_EMPLOYEE, ALL/PAYROLL/SHIFT/SPECIFIC, BIWEEKLY/MONTHLY) y asignaciones/valores por empleado. |
 | **Discount** / **DiscountAssignment** | Descuento configurable (mismo modelo que Bonus) y sus asignaciones. |
 | **CustomRole** | Rol personalizado por tenant; permisos en JSON (`string[]`). |
@@ -342,7 +343,7 @@ Otros comandos: `npm run build` (incluye `prisma generate`), `npm run start`,
 - `BonusAssignment` y `DiscountAssignment` son únicas por `(bonusId/discountId, employeeId)`.
 - `CustomRole` único por `(tenantId, slug)`; `InventoryCategory` única por `(tenantId, slug)`.
 - **Bonos y descuentos NO persisten aplicaciones:** su efecto se **calcula stateless por
-  quincena** al generar el reporte (evita duplicados y no altera históricos).
+  quincena** al generar el reporte, con la configuración vigente en esa quincena (RN-26).
 - **`AuditLog` es append-only:** nunca se edita ni se borra desde la app (solo lo purga
   el cron por retención). Los campos `username`/`role` son *snapshots* al momento de la acción.
 
@@ -405,6 +406,9 @@ del empleado (crear/actualizar su cuenta de portal).
 - **Vigencias (RN-22, RN-25):** cambiar una tarifa o el `tipPercent` pide desde qué fecha rige.
   El porcentaje recalcula los días ya repartidos desde esa fecha hasta el siguiente cambio
   (`tipDatesAffected`), tras avisar cuántos son.
+- **Bonos y descuentos fijos (RN-26):** cada cambio rige desde una quincena y reemplaza los
+  posteriores. A un retirado se le aplican hasta la quincena en que salió. No se eliminan si ya
+  se aplicaron en una quincena anterior (409): se desactivan.
 - **Borrado:** solo si el empleado no tiene horas, propinas, ajustes ni premios (409 si los tiene). Con
   historial se desactiva, indicando su último día (RN-23).
 

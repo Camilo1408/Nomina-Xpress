@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+/** RN-26: primer día de una quincena (01 o 16) desde el que rige el cambio. */
+export const quincenaDate = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(01|16)$/, "Elige una quincena (día 01 o 16)");
+
 // Esquema de entrada compartido para crear/editar bonos.
 // Reglas condicionales (montos según valueType, monthlyMode según frequency)
 // se refinan abajo para devolver errores claros.
@@ -13,6 +16,7 @@ export const bonusInputSchema = z
     frequency: z.enum(["BIWEEKLY", "MONTHLY"]),
     monthlyMode: z.enum(["FIRST", "SECOND", "SPLIT"]).optional().nullable(),
     active: z.boolean().optional(),
+    effectiveFrom: quincenaDate.optional(),
     assignments: z
       .array(
         z.object({

@@ -2,6 +2,9 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { bonusInputSchema } from "@/lib/bonus-validation";
+import { saveFixedItemVersion } from "@/lib/fixed-item-service";
+import { configOfRow } from "@/lib/fixed-items";
+import { serialTransaction } from "@/lib/serial-transaction";
 import { logAudit } from "@/lib/audit";
 import { sessionCan } from "@/lib/get-permissions";
 import { PERMISSIONS } from "@/lib/permission-keys";
@@ -18,6 +21,7 @@ export async function GET() {
       assignments: {
         include: { employee: { select: { id: true, name: true } } },
       },
+      versions: { select: { effectiveFrom: true, config: true }, orderBy: { effectiveFrom: "asc" } },
     },
     orderBy: [{ active: "desc" }, { createdAt: "desc" }],
   });
@@ -60,31 +64,37 @@ export async function POST(req: Request) {
   const needsAssignments =
     data.assignmentType === "SPECIFIC" || data.valueType === "PER_EMPLOYEE";
 
-  const bonus = await prisma.bonus.create({
-    data: {
-      tenantId,
-      name: data.name,
-      description: data.description ?? null,
-      valueType: data.valueType,
-      amount: data.valueType === "STANDARD" ? (data.amount ?? 0) : 0,
-      assignmentType: data.assignmentType,
-      frequency: data.frequency,
-      monthlyMode: data.frequency === "MONTHLY" ? data.monthlyMode ?? null : null,
-      active: data.active ?? true,
-      createdById: session.user.id,
-      ...(needsAssignments && empIds.length > 0
-        ? {
-            assignments: {
-              create: data.assignments.map((a) => ({
-                tenantId,
-                employeeId: a.employeeId,
-                amount: data.valueType === "PER_EMPLOYEE" ? a.amount ?? null : null,
-              })),
-            },
-          }
-        : {}),
-    },
-    include: { assignments: true },
+  const { bonus, effectiveFrom } = await serialTransaction(tenantId, async (tx) => {
+    const row = await tx.bonus.create({
+      data: {
+        tenantId,
+        name: data.name,
+        description: data.description ?? null,
+        valueType: data.valueType,
+        amount: data.valueType === "STANDARD" ? (data.amount ?? 0) : 0,
+        assignmentType: data.assignmentType,
+        frequency: data.frequency,
+        monthlyMode: data.frequency === "MONTHLY" ? data.monthlyMode ?? null : null,
+        active: data.active ?? true,
+        createdById: session.user.id,
+        ...(needsAssignments && empIds.length > 0
+          ? {
+              assignments: {
+                create: data.assignments.map((a) => ({
+                  tenantId,
+                  employeeId: a.employeeId,
+                  amount: data.valueType === "PER_EMPLOYEE" ? a.amount ?? null : null,
+                })),
+              },
+            }
+          : {}),
+      },
+      include: { assignments: true },
+    });
+    const from = await saveFixedItemVersion(tx, "BONUS", {
+      tenantId, itemId: row.id, previous: null, next: configOfRow(row), effectiveFrom: data.effectiveFrom, userId: session.user.id,
+    });
+    return { bonus: row, effectiveFrom: from };
   });
 
   await logAudit(req, session, {
@@ -92,8 +102,8 @@ export async function POST(req: Request) {
     module: "BONUSES",
     entityId: bonus.id,
     entityLabel: bonus.name,
-    description: `Creó el bono "${bonus.name}" (${bonus.assignmentType}, ${bonus.frequency})`,
-    after: { name: bonus.name, amount: bonus.amount, valueType: bonus.valueType, assignmentType: bonus.assignmentType, frequency: bonus.frequency },
+    description: `Creó el bono "${bonus.name}" (${bonus.assignmentType}, ${bonus.frequency}), desde la quincena del ${effectiveFrom}`,
+    after: { name: bonus.name, amount: bonus.amount, valueType: bonus.valueType, assignmentType: bonus.assignmentType, frequency: bonus.frequency, effectiveFrom },
   });
 
   return NextResponse.json(bonus, { status: 201 });

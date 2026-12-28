@@ -14,7 +14,7 @@ import { resolveDiscountsForEmployees } from "../discount-service";
 const tBonus = prisma.bonus.findMany as unknown as ReturnType<typeof vi.fn>;
 const tDiscount = prisma.discount.findMany as unknown as ReturnType<typeof vi.fn>;
 
-const EMP = [{ id: "e1", payType: "PAYROLL" }];
+const EMP = [{ id: "e1", payType: "PAYROLL", active: true, activePeriods: [] }];
 
 type BonusRow = {
   id: string;
@@ -25,6 +25,7 @@ type BonusRow = {
   assignmentType: string;
   frequency: string;
   monthlyMode: string | null;
+  active: boolean;
   assignments: { employeeId: string; amount: number }[];
 };
 
@@ -38,6 +39,7 @@ function bonusRow(over: Partial<BonusRow> = {}): BonusRow {
     assignmentType: "PAYROLL",
     frequency: "BIWEEKLY",
     monthlyMode: null,
+    active: true,
     assignments: [],
     ...over,
   };
@@ -158,16 +160,16 @@ describe("resolveDiscountsForEmployees — mismas reglas que los bonos", () => {
 });
 
 describe("aislamiento por tenant", () => {
-  it("bonos y descuentos se consultan siempre filtrando por tenantId y activos", async () => {
+  it("bonos y descuentos se consultan siempre filtrando por tenantId", async () => {
     await resolveBonusesForEmployees("tenant-x", "2026-07-01", "2026-07-15", EMP);
     await resolveDiscountsForEmployees("tenant-x", "2026-07-01", "2026-07-15", EMP);
     expect(tBonus).toHaveBeenCalledWith({
-      where: { tenantId: "tenant-x", active: true },
-      include: { assignments: { where: { active: true } } },
+      where: { tenantId: "tenant-x" },
+      include: { assignments: { where: { active: true } }, versions: true },
     });
     expect(tDiscount).toHaveBeenCalledWith({
-      where: { tenantId: "tenant-x", active: true },
-      include: { assignments: { where: { active: true } } },
+      where: { tenantId: "tenant-x" },
+      include: { assignments: { where: { active: true } }, versions: true },
     });
   });
 

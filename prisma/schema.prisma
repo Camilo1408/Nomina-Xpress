@@ -301,6 +301,7 @@ model Bonus {
   updatedAt      DateTime @updatedAt
 
   assignments BonusAssignment[]
+  versions    BonusVersion[]
 
   @@index([tenantId])
   @@index([tenantId, active])
@@ -351,6 +352,7 @@ model Discount {
   updatedAt      DateTime @updatedAt
 
   assignments DiscountAssignment[]
+  versions    DiscountVersion[]
 
   @@index([tenantId])
   @@index([tenantId, active])
@@ -374,6 +376,37 @@ model DiscountAssignment {
   @@index([tenantId])
   @@index([discountId])
   @@index([employeeId])
+}
+
+// RN-26: configuración de un bono o descuento desde una quincena (effectiveFrom = día 01 o 16).
+// `config` es el JSON de FixedItemConfig (src/lib/fixed-items.ts). La fila de Bonus/Discount
+// guarda siempre el último cambio. Migración: prisma/turso-migrate-bonos-vigencia.mjs
+model BonusVersion {
+  id            String   @id @default(cuid())
+  tenantId      String
+  bonusId       String
+  bonus         Bonus    @relation(fields: [bonusId], references: [id], onDelete: Cascade)
+  effectiveFrom String
+  config        String
+  createdBy     String?
+  createdAt     DateTime @default(now())
+
+  @@unique([bonusId, effectiveFrom])
+  @@index([tenantId, bonusId])
+}
+
+model DiscountVersion {
+  id            String   @id @default(cuid())
+  tenantId      String
+  discountId    String
+  discount      Discount @relation(fields: [discountId], references: [id], onDelete: Cascade)
+  effectiveFrom String
+  config        String
+  createdBy     String?
+  createdAt     DateTime @default(now())
+
+  @@unique([discountId, effectiveFrom])
+  @@index([tenantId, discountId])
 }
 
 // Roles personalizados creados por PROPRIETARY. Permiten definir conjuntos de

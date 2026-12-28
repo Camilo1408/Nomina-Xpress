@@ -151,8 +151,8 @@ export default function PortalReportPage() {
                 </span>
               </div>
               <div className="divide-y divide-[#F2EDE6]">
-                {data.bonuses.map((b) => (
-                  <div key={b.bonusId} className="px-4 py-3 flex items-center justify-between gap-3">
+                {data.bonuses.map((b, i) => (
+                  <div key={`${b.bonusId}-${i}`} className="px-4 py-3 flex items-center justify-between gap-3">
                     <p className="text-sm font-medium text-[#2C1F15] min-w-0">{b.name}</p>
                     <p className="font-mono font-bold text-[#6B8E6B] flex-shrink-0">+{formatCurrency(b.appliedAmount)}</p>
                   </div>
@@ -172,8 +172,8 @@ export default function PortalReportPage() {
                 </span>
               </div>
               <div className="divide-y divide-[#F2EDE6]">
-                {data.discounts.map((d) => (
-                  <div key={d.discountId} className="px-4 py-3 flex items-center justify-between gap-3">
+                {data.discounts.map((d, i) => (
+                  <div key={`${d.discountId}-${i}`} className="px-4 py-3 flex items-center justify-between gap-3">
                     <p className="text-sm font-medium text-[#2C1F15] min-w-0">{d.name}</p>
                     <p className="font-mono font-bold text-[#B94040] flex-shrink-0">−{formatCurrency(d.appliedAmount)}</p>
                   </div>

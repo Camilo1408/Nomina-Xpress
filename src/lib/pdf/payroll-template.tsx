@@ -145,7 +145,7 @@ export function PayrollPDF({
                 </View>
               ))}
               {emp.bonuses.map((b, i) => (
-                <View key={b.bonusId} style={(emp.adjustments.length + i) % 2 === 0 ? styles.tableRow : styles.tableRowAlt}>
+                <View key={`${b.bonusId}-${i}`} style={(emp.adjustments.length + i) % 2 === 0 ? styles.tableRow : styles.tableRowAlt}>
                   <Text style={styles.col1}>Bono: {b.name}</Text>
                   <Text style={styles.col2}></Text>
                   <Text style={styles.col3}>Bono</Text>
@@ -161,7 +161,7 @@ export function PayrollPDF({
                 </View>
               )}
               {emp.discounts.map((d, i) => (
-                <View key={d.discountId} style={i % 2 === 0 ? styles.tableRowAlt : styles.tableRow}>
+                <View key={`${d.discountId}-${i}`} style={i % 2 === 0 ? styles.tableRowAlt : styles.tableRow}>
                   <Text style={styles.col1}>Descuento: {d.name}</Text>
                   <Text style={styles.col2}></Text>
                   <Text style={styles.col3}>Descuento</Text>
