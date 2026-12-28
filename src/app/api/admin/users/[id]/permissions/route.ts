@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { serialTransaction } from "@/lib/serial-transaction";
 import { logAudit } from "@/lib/audit";
 import { isValidPermissionKey, PERMISSIONS } from "@/lib/permission-keys";
 import { sessionCan } from "@/lib/get-permissions";
@@ -103,30 +104,24 @@ export async function PUT(
   );
   if (denied) return denied;
 
-  // Upsert cada override
-  for (const override of validOverrides) {
-    await prisma.userPermission.upsert({
-      where: { userId_permissionKey: { userId: id, permissionKey: override.permissionKey } },
-      create: {
-        tenantId,
-        userId: id,
-        permissionKey: override.permissionKey,
-        granted: override.granted,
-      },
-      update: { granted: override.granted },
-    });
-  }
-
-  // Espejo hacia el toggle "Acceso a Inventario" (Personal): si este guardado
-  // incluye un override explícito de "inventory:view", el booleano queda igual
-  // de sincronizado sin tener que ir a la otra pantalla a repetir el cambio.
+  // Permisos y espejo de inventario juntos: a medias, la pantalla diría una cosa y el
+  // usuario tendría otra.
   const inventoryViewOverride = validOverrides.find((o) => o.permissionKey === PERMISSIONS.INVENTORY_VIEW);
-  if (inventoryViewOverride) {
-    await prisma.user.update({
-      where: { id },
-      data: { inventoryAccess: inventoryViewOverride.granted },
-    });
-  }
+  await serialTransaction(tenantId, async (tx) => {
+    for (const { permissionKey, granted } of validOverrides) {
+      await tx.userPermission.upsert({
+        where: { userId_permissionKey: { userId: id, permissionKey } },
+        create: { tenantId, userId: id, permissionKey, granted },
+        update: { granted },
+      });
+    }
+    // Espejo hacia el toggle "Acceso a Inventario" (Personal): si este guardado
+    // incluye un override explícito de "inventory:view", el booleano queda igual
+    // de sincronizado sin tener que ir a la otra pantalla a repetir el cambio.
+    if (inventoryViewOverride) {
+      await tx.user.update({ where: { id }, data: { inventoryAccess: inventoryViewOverride.granted } });
+    }
+  });
 
   await logAudit(req, session, {
     action: "UPDATE",
@@ -171,21 +166,15 @@ export async function DELETE(
   );
   if (denied) return denied;
 
-  if (parsed.success && parsed.data.permissionKey) {
-    // Eliminar un override específico
-    await prisma.userPermission.deleteMany({
-      where: { userId: id, permissionKey: parsed.data.permissionKey },
-    });
-    // Espejo: quitar el override de "inventory:view" vuelve al modo Auto,
-    // así que el toggle "Acceso a Inventario" también se apaga.
-    if (parsed.data.permissionKey === PERMISSIONS.INVENTORY_VIEW) {
-      await prisma.user.update({ where: { id }, data: { inventoryAccess: false } });
+  // Sin clave se quitan todos. Quitar el de "inventory:view" vuelve al modo Auto, así que
+  // el toggle "Acceso a Inventario" también se apaga.
+  const permissionKey = parsed.success ? parsed.data.permissionKey : undefined;
+  await serialTransaction(tenantId, async (tx) => {
+    await tx.userPermission.deleteMany({ where: { userId: id, ...(permissionKey ? { permissionKey } : {}) } });
+    if (!permissionKey || permissionKey === PERMISSIONS.INVENTORY_VIEW) {
+      await tx.user.update({ where: { id }, data: { inventoryAccess: false } });
     }
-  } else {
-    // Eliminar TODOS los overrides del usuario
-    await prisma.userPermission.deleteMany({ where: { userId: id } });
-    await prisma.user.update({ where: { id }, data: { inventoryAccess: false } });
-  }
+  });
 
   await logAudit(req, session, {
     action: "UPDATE",

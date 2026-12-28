@@ -5,7 +5,14 @@ import { z } from "zod";
 import { logAudit } from "@/lib/audit";
 import { isValidPermissionKey, PERMISSIONS } from "@/lib/permission-keys";
 import { sessionCan } from "@/lib/get-permissions";
-import { grantAboveResponse, loadDelegationContext, ungrantable } from "@/lib/delegation";
+import {
+  checkTargetChange,
+  grantAboveResponse,
+  loadDelegationContext,
+  PERMISSION_HOLDER_INCLUDE,
+  selfChangeResponse,
+  ungrantable,
+} from "@/lib/delegation";
 import { forbidden, readJsonBody, unauthorized } from "@/lib/api-response";
 
 const updateSchema = z.object({
@@ -76,6 +83,28 @@ export async function PUT(
     data.permissions = JSON.stringify(validPerms);
   }
   if (parsed.data.active !== undefined) data.active = parsed.data.active;
+
+  // RN-20: activar o desactivar un rol cambia los permisos de quienes lo tienen. Al apagarlo
+  // vuelven a los de su rol base, que pueden ser más: es otorgar permisos por otra vía.
+  if (parsed.data.active !== undefined && parsed.data.active !== existing.active) {
+    const ctx = await loadDelegationContext(session);
+    if (!ctx.isOwner) {
+      const holders = await prisma.user.findMany({
+        where: { tenantId, customRoleId: id },
+        include: PERMISSION_HOLDER_INCLUDE,
+      });
+      if (holders.some((u) => u.id === session.user.id)) return selfChangeResponse();
+      const customRole = {
+        tenantId,
+        active: parsed.data.active,
+        permissions: (data.permissions as string | undefined) ?? existing.permissions,
+      };
+      for (const holder of holders) {
+        const denied = checkTargetChange(ctx, holder, { ...holder, customRole }, tenantId);
+        if (denied) return denied;
+      }
+    }
+  }
 
   const updated = await prisma.customRole.update({ where: { id }, data });
 

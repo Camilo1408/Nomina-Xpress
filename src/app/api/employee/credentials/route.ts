@@ -26,7 +26,9 @@ export async function PUT(req: Request) {
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
 
   const user = await prisma.user.findFirst({
-    where: { employeeId: session.user.employeeId ?? undefined, tenantId: session.user.tenantId },
+    // Por id de usuario: buscar por empleado, cuando no hay uno vinculado, dejaba el filtro
+    // vacío y devolvía al primer usuario del restaurante.
+    where: { id: session.user.id, tenantId: session.user.tenantId },
   });
   if (!user) return NextResponse.json({ error: "Usuario no encontrado" }, { status: 404 });
 

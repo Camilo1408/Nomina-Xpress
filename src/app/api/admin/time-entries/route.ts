@@ -93,8 +93,6 @@ export async function POST(req: Request) {
     checkOut2: checkOut2 ? new Date(checkOut2) : null,
   };
 
-  const special = await isSpecialDayForTenant(session.user.tenantId, date);
-
   // Revisar y guardar en la misma transacción: un doble envío no puede pagar dos veces.
   const result = await serialTransaction(session.user.tenantId, async (tx) => {
     const conflict = await findTimeEntryConflict(tx, {
@@ -105,6 +103,7 @@ export async function POST(req: Request) {
       entersDay: true,
     });
     if (conflict) return { conflict };
+    const special = await isSpecialDayForTenant(session.user.tenantId, date, tx);
     const entry = await tx.timeEntry.create({
       data: {
         tenantId: session.user.tenantId,
@@ -131,7 +130,7 @@ export async function POST(req: Request) {
     entityId: entry.id,
     entityLabel: `${employee.name} — ${date}`,
     description: `Registró horas de "${employee.name}" el ${date}`,
-    after: { date, checkIn, checkOut, checkIn2, checkOut2, isSpecial: special, notes },
+    after: { date, checkIn, checkOut, checkIn2, checkOut2, isSpecial: entry.isSpecial, notes },
   });
 
   return NextResponse.json(entry, { status: 201 });

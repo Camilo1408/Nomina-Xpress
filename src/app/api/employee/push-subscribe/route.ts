@@ -5,8 +5,17 @@ import { z } from "zod";
 import type { Session } from "next-auth";
 import { forbidden, readJsonBody, unauthorized } from "@/lib/api-response";
 
+// Servicios de avisos de Chrome/Edge/Android, Firefox, Safari y Windows. El servidor le hace
+// un POST a esta dirección: aceptar cualquiera permitiría apuntarlo a una red interna.
+const PUSH_HOSTS = ["googleapis.com", "push.services.mozilla.com", "push.apple.com", "notify.windows.com"];
+
+function isPushEndpoint(value: string): boolean {
+  const url = URL.canParse(value) ? new URL(value) : null;
+  return url?.protocol === "https:" && PUSH_HOSTS.some((h) => url.hostname === h || url.hostname.endsWith(`.${h}`));
+}
+
 const subscribeSchema = z.object({
-  endpoint: z.string().url(),
+  endpoint: z.string().refine(isPushEndpoint, "Servicio de avisos no reconocido"),
   p256dh: z.string().min(1),
   auth: z.string().min(1),
 });

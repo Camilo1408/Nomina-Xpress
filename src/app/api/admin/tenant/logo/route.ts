@@ -34,12 +34,17 @@ function extractPublicId(url: string): string | null {
 // or null if the URL isn't a local upload.
 function localPathFromUrl(url: string): string | null {
   if (!url.startsWith("/uploads/")) return null;
-  const rel = url.replace(/^\/+/, ""); // "uploads/<file>"
+  const rel = url.split("?")[0].replace(/^\/+/, ""); // "uploads/<file>"
   return path.join(process.cwd(), "public", rel);
 }
 
-async function deletePreviousLogo(logoUrl: string | null | undefined) {
+/** Ubicación real del archivo, sin versión: dos URL distintas pueden ser el mismo logo. */
+const storedAt = (url: string) => (url.startsWith("http") ? extractPublicId(url) : localPathFromUrl(url));
+
+/** Borra el logo que ya no se usa. `current` es el vigente: si ocupa el mismo sitio, no se toca. */
+async function deletePreviousLogo(logoUrl: string | null | undefined, current: string | null) {
   if (!logoUrl) return;
+  if (current && storedAt(current) === storedAt(logoUrl)) return;
   if (cloudinaryConfigured && logoUrl.startsWith("http")) {
     const publicId = extractPublicId(logoUrl);
     if (publicId) await cloudinary.uploader.destroy(publicId).catch(() => null);
@@ -77,8 +82,6 @@ export async function POST(req: Request) {
     select: { logoUrl: true },
   });
 
-  await deletePreviousLogo(tenant?.logoUrl);
-
   let logoUrl: string;
 
   if (cloudinaryConfigured) {
@@ -113,6 +116,8 @@ export async function POST(req: Request) {
     where: { id: session.user.tenantId },
     data: { logoUrl },
   });
+  // Al final: si la subida falla, el cliente conserva el logo que tenía.
+  await deletePreviousLogo(tenant?.logoUrl, logoUrl);
 
   await logAudit(req, session, {
     action: "UPDATE",
@@ -134,12 +139,11 @@ export async function DELETE(req: Request) {
     select: { logoUrl: true },
   });
 
-  await deletePreviousLogo(tenant?.logoUrl);
-
   await prisma.tenant.update({
     where: { id: session.user.tenantId },
     data: { logoUrl: null },
   });
+  await deletePreviousLogo(tenant?.logoUrl, null);
 
   await logAudit(req, session, {
     action: "DELETE",

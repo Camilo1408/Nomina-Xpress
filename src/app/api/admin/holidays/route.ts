@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { serialTransaction } from "@/lib/serial-transaction";
 import { logAudit } from "@/lib/audit";
 import { PERMISSIONS } from "@/lib/permission-keys";
 import { sessionCan } from "@/lib/get-permissions";
@@ -47,26 +48,24 @@ export async function POST(req: Request) {
   }
   const { name, month, day, year } = parsed.data;
 
-  // Unicidad por (tenant, year, month, day) — refleja el @@unique del schema.
-  const exists = await prisma.holiday.findFirst({
-    where: { tenantId, year, month, day },
-    select: { id: true },
+  // Festivo y turnos van juntos. La unicidad se revisa dentro: SQLite no la aplica cuando
+  // `year` es nulo, y dos altas simultáneas crearían el mismo festivo anual dos veces.
+  const result = await serialTransaction(tenantId, async (tx) => {
+    const exists = await tx.holiday.findFirst({ where: { tenantId, year, month, day }, select: { id: true } });
+    if (exists) return null;
+    const holiday = await tx.holiday.create({ data: { tenantId, name, month, day, year } });
+    // Recálculo retroactivo: marca como especiales los turnos ya registrados en
+    // las fechas que este festivo cubre.
+    const dates = await affectedDatesForHoliday(tenantId, holiday, tx);
+    return { holiday, recalculated: await recalculateSpecialForDates(tx, tenantId, dates) };
   });
-  if (exists) {
+  if (!result) {
     return NextResponse.json(
       { error: "Ya existe un festivo registrado para esa fecha" },
       { status: 409 }
     );
   }
-
-  const holiday = await prisma.holiday.create({
-    data: { tenantId, name, month, day, year },
-  });
-
-  // Recálculo retroactivo: marca como especiales los turnos ya registrados en
-  // las fechas que este festivo cubre.
-  const dates = await affectedDatesForHoliday(tenantId, holiday);
-  const recalculated = await recalculateSpecialForDates(tenantId, dates);
+  const { holiday, recalculated } = result;
 
   await logAudit(req, session, {
     action: "CREATE",

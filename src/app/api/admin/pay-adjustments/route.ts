@@ -30,23 +30,24 @@ export async function POST(req: Request) {
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   }
-  const adjustment = await prisma.payAdjustment.create({
-    data: { ...parsed.data, tenantId: session.user.tenantId },
-  });
-
   const employee = await prisma.employee.findFirst({
     where: { id: parsed.data.employeeId, tenantId: session.user.tenantId },
     select: { name: true },
+  });
+  if (!employee) return NextResponse.json({ error: "Empleado no encontrado" }, { status: 404 });
+
+  const adjustment = await prisma.payAdjustment.create({
+    data: { ...parsed.data, tenantId: session.user.tenantId },
   });
 
   await logAudit(req, session, {
     action: "PAYMENT",
     module: "PAY_ADJUSTMENTS",
     entityId: adjustment.id,
-    entityLabel: employee?.name ?? parsed.data.employeeId,
+    entityLabel: employee.name,
     description: `Registró un ${
       parsed.data.type === "BONUS" ? "bono" : "descuento"
-    } de ${parsed.data.amount} a "${employee?.name ?? "empleado"}" (${parsed.data.description})`,
+    } de ${parsed.data.amount} a "${employee.name}" (${parsed.data.description})`,
     after: parsed.data,
   });
 

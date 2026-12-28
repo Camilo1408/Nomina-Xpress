@@ -25,6 +25,11 @@ let session: { user: { id: string; tenantId: string; role: string; name: string 
 let roles: Record<string, { id: string; tenantId: string; permissions: string; active: boolean; isSystem: boolean; name: string }>;
 
 vi.mock("@/lib/auth", () => ({ auth: vi.fn(async () => session) }));
+// Base simulada: la transacción se limita a ejecutar la función con el mismo cliente.
+vi.mock("@/lib/serial-transaction", async () => {
+  const { prisma } = await import("@/lib/db");
+  return { serialTransaction: vi.fn(async (_tenantId: string, fn: (tx: unknown) => unknown) => fn(prisma)) };
+});
 vi.mock("@/lib/audit", () => ({ logAudit: vi.fn(async () => {}) }));
 vi.mock("@/lib/login-throttle", () => ({ clearLoginLock: vi.fn(async () => {}) }));
 vi.mock("@/lib/get-permissions", async (importOriginal) => {
