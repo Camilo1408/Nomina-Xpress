@@ -155,12 +155,18 @@ credenciales** (crear/actualizar su cuenta de acceso al portal).
 
 **Errores / situaciones comunes:**
 - *Falta el nombre o las tarifas:* el formulario no deja guardar.
-- Al **desactivar** un empleado, deja de contar para nuevas nóminas; los datos históricos
-  se conservan.
+- Al **desactivar** un empleado indicas su último día trabajado. Sigue apareciendo en los
+  reportes hasta ese día, y sus datos se conservan.
+- *No deja eliminar a un empleado:* solo se puede **eliminar** a quien no tiene horas ni
+  pagos registrados. Si ya trabajó, desactívalo: así las nóminas pasadas no cambian.
 
-**Recomendación:** define bien las tarifas normal y especial antes de generar la primera
-nómina; cambiarlas después no recalcula quincenas ya pagadas hacia atrás salvo que
-reproceses el reporte.
+**Cambiar el valor de hora o el % de propinas:** al modificarlos aparece la casilla **rige
+desde**. Lo anterior a esa fecha se sigue calculando con el valor viejo. Si ya hay propinas
+repartidas desde la fecha elegida, el sistema avisa cuántos días se van a recalcular antes
+de guardar.
+
+**Recomendación:** si el reporte de una quincena ya se pagó, elige una fecha posterior a
+esa quincena.
 
 ![Lista de personal con tarifas y estado](img/03-personal-lista.png)
 
@@ -209,7 +215,9 @@ completo a **tarifa especial**.
   No es un bloqueo: es una salvaguarda contra errores de digitación.
 - **Tope de 15 horas diarias:** el sistema **no permite** que la suma de los turnos de un
   empleado en un mismo día supere las **15 horas**.
-- **Máximo 2 turnos por día** y por empleado, y **sin solaparse** entre sí.
+- **Máximo 2 turnos por día** y por empleado, y **sin solaparse** entre sí. Tampoco puede
+  cruzarse con el turno del día anterior que terminó de madrugada. Si las horas ya están
+  registradas, el sistema lo dice y no las guarda dos veces.
 
 ### Buscar, filtrar y paginar
 
@@ -257,7 +265,8 @@ los vean.
 
 **Errores / situaciones comunes:**
 - Un horario **no publicado** no lo ve el empleado. Recuerda **Publicar**.
-- Puedes **despublicar** para editarlo y volver a publicar.
+- Puedes editar un horario **ya publicado**: quienes figuran en él reciben el aviso del
+  cambio, y también quien se queda **sin ningún turno**.
 
 ![Lista de horarios con su estado Publicado y las acciones de editar, publicar y eliminar](img/08-horarios-lista.png)
 
@@ -278,6 +287,8 @@ los empleados que trabajaron.
 3. **Registrar y distribuir**.
 4. El sistema calcula: **menaje 10%**, **neto** = total − menaje, y **reparte el neto**
    proporcionalmente a las **horas efectivas** de cada empleado (horas × su % de propina).
+   Lo repartido suma exactamente el neto: los pesos que sobran al redondear se asignan de a
+   uno, así que dos personas con las mismas horas pueden diferir en un peso.
 
 **Datos requeridos:** fecha y monto total.
 **Resultado esperado:** ver el reparto por empleado (horas efectivas, propina por hora y
@@ -296,6 +307,26 @@ trabajadas registradas.
 ![Propinas del período con totales y el reparto por empleado del día](img/10-propinas.png)
 
 ![Formulario para registrar las propinas del día con fecha, total y notas](img/11-propinas-form.png)
+
+### Concursos e incentivos
+
+Premian al personal por cumplir una meta. El premio sale de un **porcentaje adicional de las
+propinas** de los días del concurso, no del restaurante.
+
+1. Menú lateral → **Concursos** → nuevo concurso: nombre, fechas, modalidad de pago y uno o
+   varios **ítems** con su meta, criterio del ganador y % de las propinas. El formulario
+   muestra cuánto queda para el personal; los concursos no pueden pasar del **20 %**.
+2. **Activar**. Los días ya registrados del rango se recalculan; antes de confirmar ves el
+   efecto día por día.
+3. Al terminar, **Finalizar y congelar**: el premio ya no cambia.
+4. En cada ítem, **Resultados**: escribe el resultado de cada persona, pulsa **Guardar
+   resultados** y luego adjudica el premio.
+
+- **Empate:** si dos o más personas quedan en el primer puesto de un ítem de ganador único, el
+  sistema te pide elegir quién recibe el premio. Solo se puede elegir entre los empatados.
+- **Nadie cumplió:** marca el ítem como **Desierto**. El dinero vuelve al reparto.
+- **Cancelar y devolver** hace lo mismo con todo el concurso.
+- El premio aparece aparte en los reportes y **no** se suma al total de la nómina.
 
 ---
 
@@ -346,7 +377,8 @@ de préstamo) y los **ajustes de pago** (sección 10) para casos puntuales de un
    como **Editar ajuste** y el botón como **Actualizar ajuste**.
 
 **Datos requeridos:** empleado, período, tipo, monto y descripción.
-**Resultado esperado:** el ajuste se refleja en el total del empleado en ese período.
+**Resultado esperado:** el ajuste se refleja en el total del empleado en ese período. Un
+ajuste a alguien ya **retirado** también aparece en el reporte, aunque no tenga horas.
 
 **Diferencia con bonos/descuentos:** los ajustes son **puntuales para un período**; los
 bonos/descuentos son **reglas recurrentes**.
@@ -646,6 +678,10 @@ sistema admite cruzar la medianoche **hasta las 2:00 a. m.**
 **Al guardar un registro me pidió confirmar porque "supera las 8 horas".**
 Es solo un aviso para evitar errores de digitación. Revisa los datos y, si son correctos,
 pulsa **Sí, registrar**. El límite que sí bloquea es el de **15 horas** en un mismo día.
+
+**Me dice que las horas se cruzan con otro turno.**
+Ese empleado ya tiene registrada una parte de esas horas. Busca el registro existente y
+corrígelo en lugar de crear otro.
 
 **¿Las propinas se suman a mi pago de nómina?**
 Se muestran como información, pero **no** se suman al total pagable de la nómina.

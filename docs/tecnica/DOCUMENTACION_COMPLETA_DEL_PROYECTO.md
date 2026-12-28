@@ -300,13 +300,19 @@ Otros comandos: `npm run build` (incluye `prisma generate`), `npm run start`,
 
 ## 12. Base de datos
 
-### 12.1 Modelos (19)
+### 12.1 Modelos (29)
 
 | Modelo | Descripción |
 |---|---|
 | **Tenant** | Restaurante. Marca (colores/logo). Raíz de todas las relaciones. |
 | **User** | Cuenta de acceso (username único, `passwordHash`, `role`, `active`). Puede vincularse a un `Employee` (`employeeId`), tener un `customRoleId` y `inventoryAccess`. |
-| **Employee** | Empleado pagable. `hourlyRateNormal`, `hourlyRateSpecial`, `tipPercent`, `payType` (`PAYROLL`/`SHIFT`). |
+| **Employee** | Empleado pagable. `hourlyRateNormal`, `hourlyRateSpecial`, `tipPercent`, `payType` (`PAYROLL`/`SHIFT`). Tarifas y `tipPercent` son la copia de los valores vigentes hoy. |
+| **EmployeeRate** / **EmployeeTipPercent** | Historial con vigencia (`effectiveFrom`) del valor de hora y del porcentaje de propinas. Es lo que usan los cálculos. |
+| **EmployeeActivePeriod** | Periodos activos del empleado (`startDate`, `endDate`); permite retirarse y volver. |
+| **Contest** / **ContestItem** / **ContestItemResult** | Concurso, sus ítems (meta, criterio, %) y el resultado de cada empleado. |
+| **ContestTipReserve** | Reserva de un ítem en un día de propinas (`RESERVADA`/`DEVUELTA`/…). |
+| **ContestBonus** / **ContestBonusPayment** | Premio adjudicado y sus cuotas. |
+| **LoginThrottle** | Intentos fallidos de inicio de sesión por usuario e IP. |
 | **TimeEntry** | Registro de horas de un día. `checkIn/checkOut` + `checkIn2/checkOut2` (turno partido). `isSpecial` (domingo/festivo). |
 | **Schedule** / **ScheduleShift** | Horario semanal publicable y sus turnos por empleado/día (con posible segundo bloque). |
 | **PayAdjustment** | Ajuste puntual de pago por período: `type` `BONUS`/`DISCOUNT`, `amount`, `description`. |
@@ -396,6 +402,12 @@ Alta/edición/activación de empleados pagables: nombre, documento, teléfono, t
 (normal/especial), `tipPercent`, `payType` (`PAYROLL`/`SHIFT`). Gestión de credenciales
 del empleado (crear/actualizar su cuenta de portal).
 
+- **Vigencias (RN-22, RN-25):** cambiar una tarifa o el `tipPercent` pide desde qué fecha rige.
+  El porcentaje recalcula los días ya repartidos desde esa fecha hasta el siguiente cambio
+  (`tipDatesAffected`), tras avisar cuántos son.
+- **Borrado:** solo si el empleado no tiene horas, propinas, ajustes ni premios (409 si los tiene). Con
+  historial se desactiva, indicando su último día (RN-23).
+
 ### 14.4 Registro de horas
 Alta/edición de `TimeEntry` por empleado y día, con hasta dos bloques
 (entrada/salida) para turnos partidos. **`isSpecial` lo calcula el servidor** (nunca
@@ -413,8 +425,10 @@ Reglas de turno (`shift-times.ts`, aplicadas en cliente y servidor):
 - **Aviso de jornada:** superar **8 h** (`DAILY_ALERT_HOURS`) no bloquea, pero
   `buildOvertimeWarning` obliga a una confirmación explícita en la UI, mostrando los
   turnos del día ordenados por hora de entrada.
-- **Máximo 2 registros por empleado y día**, sin solapamiento entre ellos. Estas reglas
-  se revalidan también en el `PUT` cuando el registro se mueve de empleado o de fecha.
+- **Máximo 2 registros por empleado y día**, sin solapamiento entre ellos ni con los días
+  vecinos (RN-24). Se comprueba y se escribe dentro de `serialTransaction`, así que dos
+  peticiones simultáneas no pueden duplicar horas. Se revalida en el `PUT`, salvo que un
+  registro viejo ya solapado se edite sin cambiar sus horas.
 
 La lista tiene **paginación server-side** (tamaños 10/15/20, por defecto 15, máx. 20) que
 preserva filtros, y hace `select` solo de las columnas necesarias.
@@ -429,12 +443,16 @@ fechas con ese mes/día en cualquier año; uno puntual, solo esa fecha.
 
 ### 14.5 Horarios
 Creación de horarios semanales con turnos por empleado/día; publicación/despublicación
-(`published`). Los horarios publicados son visibles para el empleado en su portal.
+(`published`). Los horarios publicados son visibles para el empleado en su portal. Guardar
+reemplaza los turnos en una transacción; al editar uno publicado se avisa también a quien
+queda sin turnos.
 
 ### 14.6 Propinas
 Registro de la propina total de un día. El sistema descuenta el **menaje (10%)** y
 reparte el **neto** de forma proporcional a las **horas efectivas** (horas × `tipPercent`).
 Una propina por día (`@@unique(tenantId, date)`). Recalculable (`recalculate-tips.ts`).
+Los **concursos** (`/admin/contests`) reservan un porcentaje adicional (tope 20 %) de los días
+de su rango. En un ítem de ganador único con empate, quien adjudica elige entre los empatados.
 
 ### 14.7 Bonos y descuentos
 Definición de bonos/descuentos reutilizables: valor fijo para todos (`STANDARD`) o por
@@ -532,8 +550,11 @@ claves **dinámicas** por categoría
 
 ### 16.3 Reparto de propinas (`calculateTips`)
 - `menaje = round(total × 10%)`; `neto = total − menaje`.
-- `horasEfectivas(e) = horasTrabajadas(e) × tipPercent(e)/100`.
-- `tarifaHora = neto / Σ horasEfectivas`; `monto(e) = round(horasEfectivas(e) × tarifaHora)`.
+  Con concursos, `neto = total − menaje − reservas`.
+- `horasEfectivas(e) = horasTrabajadas(e) × tipPercent(e, día)/100`, con el porcentaje vigente
+  ese día.
+- Cada parte se redondea hacia abajo y los pesos que sobran van a las fracciones mayores, de
+  modo que `Σ monto = neto` exacto. Los repartos anteriores a este cambio no se recalculan solos.
 
 ### 16.4 Login → permisos → portal
 Credenciales → NextAuth valida (bcrypt) → resuelve permisos efectivos y de inventario →
@@ -559,7 +580,8 @@ de permisos individuales aplica de inmediato y un cambio de rol cierra la sesió
    solaparse; superar **8 h/día** solo exige confirmación explícita del admin.
 5. **Los festivos personalizados recalculan hacia atrás.** Crear/editar/eliminar un
    `Holiday` reescribe `isSpecial` de los `TimeEntry` de las fechas afectadas y
-   recalcula sus propinas. Es la única mutación que toca registros históricos.
+   recalcula sus propinas. También recalculan propinas pasadas un porcentaje con fecha
+   anterior (RN-25) y los cambios de estado de un concurso, siempre con aviso previo.
 6. **Quincenas:** día ≤ 15 → `[día 1, 15]`; si no → `[día 16, fin de mes]`.
    Helpers compartidos en `utils.ts`: `getBiweeklyPeriodForDate`,
    `getCurrentBiweeklyPeriod`, `getPeriodBounds` y `lastDayOfMonth` (último día dinámico
@@ -683,8 +705,12 @@ Ver [DESPLIEGUES.md](../operacion/DESPLIEGUES.md) (fuente de verdad). Resumen:
   **antes** de desplegar el código (§12.4). **Siempre respaldar antes** (BACKUP.md).
 - **Tests:** `npm run test` (Vitest) antes de mergear: 386 casos en 26 archivos al
   2026-11-06, y el CI (`.github/workflows/ci.yml`) los corre en cada PR junto con `tsc`,
-  ESLint, el build y `npm audit`. Cubren nómina, propinas, bonos, descuentos, concursos, permisos, sesiones y
+  ESLint, el build, `npm audit`, gitleaks, las pruebas de navegador y la integración con Inventory. Cubren nómina, propinas, bonos, descuentos, concursos, permisos, sesiones y
   auditoría (`src/lib/__tests__/` y `__tests__/` de las rutas).
+- **Cobertura:** `npm run test:coverage`; el CI falla si baja de los umbrales de `vitest.config.ts`.
+- **Mutación:** `MODULO=nomina npm run test:mutation` (también `propinas`, `historial` y
+  `permisos`). Corre cada lunes en `mutacion.yml`: dice qué errores no detectaría ninguna prueba.
+- **Disponibilidad:** `/api/health` y [MONITOREO.md](../operacion/MONITOREO.md).
 - **Lint/tipos:** `npm run lint` y el `build` (que corre `prisma generate` + `next build`).
 - **Scripts de mantenimiento** en `scripts/` (backups, arreglo de índices/columnas,
   reset de usuarios, e2e). Revisar antes de ejecutar contra producción.
@@ -731,23 +757,17 @@ Ver [DESPLIEGUES.md](../operacion/DESPLIEGUES.md) (fuente de verdad). Resumen:
 
 - **Inventario desactivado** por defecto (flag) y con la pantalla de matriz de permisos
   por categoría **pendiente/por validar** (ver [INTEGRACION_INVENTARIO.md](INTEGRACION_INVENTARIO.md)).
-- **Login sin límite de intentos** ni bloqueo progresivo, y contraseña mínima de 6
-  caracteres (Fase 1 del Plan de Calidad).
-- **La CSP bloquea Google Fonts** (`fonts.googleapis.com`): la app se ve con la fuente de
-  respaldo. Se corrige con la CSP con nonce o sirviendo las fuentes con `next/font`.
-- **Inventory Xpress no verifica `sessionVersion`:** valida el JWT por su cuenta, así que
-  una sesión revocada sigue viva allá hasta que la cookie expira (máx. 12 h).
 - **Cálculo de nómina simple:** horas × tarifa + tarifa especial; **no** calcula recargos
   legales colombianos (nocturno, extras, prestaciones, seguridad social). En particular,
   las horas de madrugada de un turno que cruza medianoche se pagan a la tarifa del día de
   inicio, **sin recargo nocturno**.
 - **Los festivos personalizados son por mes/día**, no por fecha móvil: un festivo que
   cambia de fecha cada año hay que registrarlo año por año (vigencia "solo un año").
-- **Un cambio de tarifa no recalcula quincenas ya exportadas** (el reporte se recalcula al
-  volver a generarlo, con las tarifas actuales).
+- **Los bonos y descuentos recurrentes no tienen vigencia:** editarlos o desactivarlos cambia
+  también los reportes de quincenas pasadas que se vuelvan a generar.
 - **Credenciales de seed heterogéneas** entre `seed.ts`, `seed-local.ts` y el demo en la
   nube; conviene alinearlas o documentar cuál aplica a cada entorno.
-- **Migraciones a Turso** son scripts manuales por base, no CD automático.
+- **Migraciones a Turso:** un script por base, a mano o con el workflow `migrate-db.yml`.
 
 ## 26. Posibles mejoras futuras
 
@@ -756,5 +776,4 @@ Ver [DESPLIEGUES.md](../operacion/DESPLIEGUES.md) (fuente de verdad). Resumen:
 - Completar la UI de matriz de permisos de inventario por categoría y activarlo por
   cliente cuando se requiera.
 - Añadir recargos legales configurables (nocturno/extras) si el negocio lo pide.
-- Cobertura de tests de integración/E2E (ya hay `@playwright/test` y scripts e2e).
 - Exportaciones adicionales y paginación/consulta avanzada en auditoría.
