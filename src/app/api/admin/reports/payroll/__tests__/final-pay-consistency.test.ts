@@ -72,6 +72,7 @@ const EMPLOYEE = {
   tipPercent: 100,
   payType: "PAYROLL",
   active: true,
+  activePeriods: [],
   createdAt: new Date(),
   updatedAt: new Date(),
 };

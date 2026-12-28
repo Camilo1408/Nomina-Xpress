@@ -181,7 +181,9 @@ por su rol). PROPRIETARY y SUPERADMIN abren Usuarios del portal aunque no tengan
   cambio con fecha X no toca lo devengado antes de X. Los periodos activos
   (`EmployeeActivePeriod`, `endDate` = último día trabajado, inclusive) deciden quién sale en
   un reporte, un horario o un reparto de propinas: quien estuvo activo algún día del rango,
-  aunque hoy esté inactivo. Usar `activeInRangeWhere` / `isActiveOn` / `rateForDate` de
+  aunque hoy esté inactivo. En el reporte de pago figura además quien tiene un ajuste en el
+  rango (`inPayrollReportWhere`), sin los bonos ni descuentos fijos, que solo aplican a quien
+  estuvo activo (`fixedItemRefs`). Usar `activeInRangeWhere` / `isActiveOn` / `rateForDate` de
   `@/lib/employee-history`, **nunca `active: true`** para filtrar por periodo, ni
   `employee.hourlyRate*` para calcular: son la caché del estado de hoy. Las rutas de horas y
   horarios rechazan días inactivos con `inactiveDaysError` (`@/lib/employee-activity`).

@@ -1,7 +1,7 @@
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { calculatePayroll } from "@/lib/payroll";
-import { activeInRangeWhere } from "@/lib/employee-history";
+import { fixedItemRefs, inPayrollReportWhere } from "@/lib/employee-history";
 import { resolveBonusesForEmployees } from "@/lib/bonus-service";
 import { resolveDiscountsForEmployees } from "@/lib/discount-service";
 import { clampFinalPay } from "@/lib/discounts";
@@ -32,9 +32,12 @@ export async function GET(req: Request) {
 
   const tenantId = session.user.tenantId;
   const tenant = await prisma.tenant.findUnique({ where: { id: tenantId } });
-  const employees = await prisma.employee.findMany({ where: { tenantId, payType, ...activeInRangeWhere(from, to) } });
+  const employees = await prisma.employee.findMany({
+    where: { tenantId, payType, ...inPayrollReportWhere(from, to) },
+    include: { activePeriods: true },
+  });
 
-  const empRefs = employees.map((e) => ({ id: e.id, payType: e.payType }));
+  const empRefs = fixedItemRefs(employees, from, to);
   const [bonusMap, discountMap] = await Promise.all([
     resolveBonusesForEmployees(tenantId, from, to, empRefs),
     resolveDiscountsForEmployees(tenantId, from, to, empRefs),

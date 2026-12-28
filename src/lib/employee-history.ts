@@ -77,6 +77,31 @@ export function activeInRangeWhere(from: string, to: string): Prisma.EmployeeWhe
 }
 
 /**
+ * Empleados que figuran en un reporte de pago: los activos algún día del periodo y quienes,
+ * ya retirados, tienen un ajuste en él (una liquidación, por ejemplo). El ajuste se ancla en
+ * su `periodStart`, igual que en `fetchPayrollPeriodData`.
+ */
+export function inPayrollReportWhere(from: string, to: string): Prisma.EmployeeWhereInput {
+  return {
+    OR: [activeInRangeWhere(from, to), { payAdjustments: { some: { periodStart: { gte: from, lte: to } } } }],
+  };
+}
+
+/**
+ * A quiénes se les aplican los bonos y descuentos FIJOS del periodo: solo a quien estuvo
+ * activo algún día. Quien figura por un ajuste posterior a su retiro no los recibe.
+ */
+export function fixedItemRefs(
+  employees: Array<{ id: string; payType: string; active: boolean; activePeriods: ActivePeriodLike[] }>,
+  from: string,
+  to: string
+): Array<{ id: string; payType: string }> {
+  return employees
+    .filter((e) => overlapsRange(e.activePeriods, from, to, e.active))
+    .map((e) => ({ id: e.id, payType: e.payType }));
+}
+
+/**
  * Empleados para elegir al registrar horas o turnos: activos hoy o en adelante, y quienes
  * salieron en los últimos `days` días (para cargar horas atrasadas de su última quincena).
  * El servidor valida igual cada fecha.
