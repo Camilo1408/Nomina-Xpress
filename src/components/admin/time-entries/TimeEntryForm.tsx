@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -15,10 +15,13 @@ import {
   buildShiftDateTimes,
   buildOvertimeWarning,
   classifyShift,
+  findShiftOverlap,
   flattenEntryShifts,
+  shiftDay,
   sumDailyHours,
   DAILY_ALERT_HOURS,
   MAX_DAILY_HOURS,
+  type ClashingShift,
   type DailyShift,
   type ShiftRange,
   type OvertimeWarning,
@@ -39,6 +42,12 @@ interface EntryPayload {
 interface PreparedSave {
   turno1: EntryPayload;
   turno2: EntryPayload | null;
+}
+
+/** Registro ya guardado, con el día en que empieza. */
+interface SavedEntry {
+  date: string;
+  entry: DailyShift;
 }
 
 interface TimeEntryFormProps {
@@ -76,48 +85,41 @@ export function TimeEntryForm({ employees, entry }: TimeEntryFormProps) {
   const [splitShift, setSplitShift] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  // Turnos ya guardados para este empleado y fecha (excluye el que se edita).
-  // Son el contexto del aviso de jornada: sin ellos no sabríamos que el turno
-  // que se está registrando es el segundo del día.
-  const [savedDayShifts, setSavedDayShifts] = useState<ShiftRange[]>([]);
+  const [clash, setClash] = useState<[ClashingShift, ClashingShift] | null>(null);
   const [pending, setPending] = useState<{ save: PreparedSave; warning: OvertimeWarning } | null>(null);
 
-  useEffect(() => {
-    // Sin empleado o sin fecha no hay nada que consultar; el formulario no se
-    // puede enviar en ese estado (ambos campos son obligatorios).
-    if (!form.employeeId || !form.date) return;
-    let cancelled = false;
+  /**
+   * Registros del empleado ese día y los vecinos (un turno puede acabar de madrugada), sin el
+   * que se edita. Se piden al enviar, no antes: así incluyen lo último guardado.
+   */
+  async function loadNearby(): Promise<SavedEntry[]> {
     const params = new URLSearchParams({
-      from: form.date,
-      to: form.date,
+      from: shiftDay(form.date, -1),
+      to: shiftDay(form.date, 1),
       employeeId: form.employeeId,
     });
-    fetch(`/api/admin/time-entries?${params}`)
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("fetch failed"))))
-      .then((data: { id: string; checkIn: string; checkOut: string | null; checkIn2: string | null; checkOut2: string | null }[]) => {
-        if (cancelled) return;
-        setSavedDayShifts(
-          data
-            .filter((e) => e.id !== entry?.id)
-            .flatMap((e) =>
-              flattenEntryShifts({
-                checkIn: new Date(e.checkIn),
-                checkOut: e.checkOut ? new Date(e.checkOut) : null,
-                checkIn2: e.checkIn2 ? new Date(e.checkIn2) : null,
-                checkOut2: e.checkOut2 ? new Date(e.checkOut2) : null,
-              })
-            )
-        );
-      })
-      .catch(() => {
-        // Sin permiso de lectura o error de red: el aviso se calcula solo con
-        // lo del formulario y el servidor sigue validando el tope diario.
-        if (!cancelled) setSavedDayShifts([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [form.employeeId, form.date, entry?.id]);
+    try {
+      const res = await fetch(`/api/admin/time-entries?${params}`);
+      if (!res.ok) return [];
+      const data: { id: string; date: string; checkIn: string; checkOut: string | null; checkIn2: string | null; checkOut2: string | null }[] =
+        await res.json();
+      return data
+        .filter((e) => e.id !== entry?.id)
+        .map((e) => ({
+          date: e.date,
+          entry: {
+            checkIn: new Date(e.checkIn),
+            checkOut: e.checkOut ? new Date(e.checkOut) : null,
+            checkIn2: e.checkIn2 ? new Date(e.checkIn2) : null,
+            checkOut2: e.checkOut2 ? new Date(e.checkOut2) : null,
+          },
+        }));
+    } catch {
+      // Sin permiso de lectura o sin red: se revisa solo lo del formulario y el servidor
+      // sigue validando el resto.
+      return [];
+    }
+  }
 
   function set(field: string, value: string) {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -273,6 +275,25 @@ export function TimeEntryForm({ employees, entry }: TimeEntryFormProps) {
         : []),
     ];
 
+    setLoading(true);
+    const nearby = await loadNearby();
+    setLoading(false);
+
+    // RN-24: primero el cruce, que no se puede confirmar. Corregir solo las notas de un
+    // registro viejo ya cruzado sigue permitido, igual que en el servidor.
+    const hoursUntouched =
+      isEdit &&
+      form.employeeId === entry.employeeId &&
+      form.date === entry.date &&
+      form.checkIn === toTimeString(entry.checkIn) &&
+      form.checkOut === (entry.checkOut ? toTimeString(entry.checkOut) : "");
+    const overlap = hoursUntouched ? null : findShiftOverlap(form.date, pendingRanges, nearby);
+    if (overlap) {
+      setClash(overlap);
+      return;
+    }
+
+    const savedDayShifts = nearby.filter((n) => n.date === form.date).flatMap((n) => flattenEntryShifts(n.entry));
     const warning = buildOvertimeWarning(savedDayShifts, pendingRanges);
     if (warning) {
       setPending({ save: prepared, warning });
@@ -443,6 +464,18 @@ export function TimeEntryForm({ employees, entry }: TimeEntryFormProps) {
       </div>
     </form>
 
+    {clash && (
+      <ConfirmDialog
+        open
+        variant="danger"
+        title="Los turnos se superponen"
+        description={`${employeeName} no puede tener dos turnos a la misma hora. Revisa las horas antes de registrar.`}
+        details={<ClashDetails shifts={clash} date={form.date} />}
+        cancelLabel="Revisar turnos"
+        onCancel={() => setClash(null)}
+      />
+    )}
+
     {pending && (
       <ConfirmDialog
         open
@@ -463,6 +496,25 @@ export function TimeEntryForm({ employees, entry }: TimeEntryFormProps) {
       />
     )}
     </>
+  );
+}
+
+/** Los dos turnos que se cruzan: cuál ya estaba guardado y cuál se está ingresando. */
+function ClashDetails({ shifts, date }: { shifts: [ClashingShift, ClashingShift]; date: string }) {
+  return (
+    <div className="space-y-1.5 rounded-lg border border-[#E0D5CA] bg-[#F2EDE6] p-3 text-xs">
+      {shifts.map((shift, i) => (
+        <div key={i} className="flex items-baseline justify-between gap-3">
+          <span className="text-[#7A6358]">
+            {shift.pending ? "Ingresado" : "Ya registrado"}
+            {shift.date !== date && ` (${formatDate(shift.date)})`}
+          </span>
+          <span className="font-mono text-[#2C1F15]">
+            {formatTime(shift.checkIn)} → {shift.checkOut ? formatTime(shift.checkOut) : "sin salida"}
+          </span>
+        </div>
+      ))}
+    </div>
   );
 }
 

@@ -250,6 +250,36 @@ export function hasInternalOverlap(date: string, entry: DailyShift): boolean {
   return !!second && first[0] < second[1] && second[0] < first[1];
 }
 
+/** Turno de un cruce: su día de inicio y si es de los que se están registrando ahora. */
+export interface ClashingShift extends OrderedShift {
+  date: string;
+}
+
+/**
+ * Primer cruce entre los turnos que se van a registrar, o entre ellos y los ya guardados;
+ * `null` si no hay. Usa la misma regla que el servidor, que sigue siendo la autoridad: aquí
+ * sirve para no ofrecer la confirmación de algo que va a rechazar.
+ */
+export function findShiftOverlap(
+  date: string,
+  pending: ShiftRange[],
+  saved: Array<{ date: string; entry: DailyShift }>
+): [ClashingShift, ClashingShift] | null {
+  const mine = pending.map((r) => ({ ...r, date, pending: true }));
+  const others = saved.flatMap(({ date: day, entry }) =>
+    flattenEntryShifts(entry).map((r) => ({ ...r, date: day, pending: false }))
+  );
+  const single = (s: ClashingShift): DailyShift => ({ checkIn: s.checkIn, checkOut: s.checkOut, checkIn2: null, checkOut2: null });
+  for (const [i, a] of mine.entries()) {
+    for (const b of [...mine.slice(i + 1), ...others]) {
+      if (dayShiftsOverlap(a.date, single(a), b.date, single(b))) {
+        return byCheckIn(a, b) <= 0 ? [a, b] : [b, a];
+      }
+    }
+  }
+  return null;
+}
+
 function rangeHours(range: ShiftRange): number {
   return range.checkOut ? calculateHours(range.checkIn, range.checkOut) : 0;
 }

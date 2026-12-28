@@ -218,6 +218,9 @@ completo a **tarifa especial**.
 - **Máximo 2 turnos por día** y por empleado, y **sin solaparse** entre sí. Tampoco puede
   cruzarse con el turno del día anterior que terminó de madrugada. Si las horas ya están
   registradas, el sistema lo dice y no las guarda dos veces.
+- **Turnos cruzados:** si las horas que ingresas se cruzan entre sí o con un turno ya
+  registrado, aparece **Los turnos se superponen** con los dos horarios. No se guarda nada y
+  la única opción es **Revisar turnos** para corregirlos.
 
 ### Buscar, filtrar y paginar
 
