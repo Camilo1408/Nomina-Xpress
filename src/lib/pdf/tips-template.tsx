@@ -47,6 +47,9 @@ const styles = StyleSheet.create({
   footerText: { fontSize: 8, color: "#A08878", textAlign: "center" },
 });
 
+/** Filas de un día que caben con holgura en una hoja A4. */
+const MAX_ROWS_TOGETHER = 25;
+
 // Anchos de columnas (flex)
 const A = { name: 3, hours: 2, pct: 2, total: 2 };
 const D = { name: 3, hours: 1.2, pct: 1.2, eff: 1.2, rate: 1.6, amount: 1.8 };
@@ -266,7 +269,8 @@ export function TipsPDF({ tenantName, period, report, primaryColor, logo }: Tips
         {report.byDay.length === 0 && <Text style={styles.emptyDay}>No hay propinas registradas en este período.</Text>}
 
         {report.byDay.map((day) => (
-          <View key={day.date} style={styles.dayBlock} wrap={false}>
+          // Un día se mantiene junto si cabe en una hoja; con más personas se parte entre filas.
+          <View key={day.date} style={styles.dayBlock} wrap={day.rows.length > MAX_ROWS_TOGETHER}>
             <View style={[styles.dayHeader, { backgroundColor: primaryColor }]}>
               <Text style={styles.dayHeaderText}>
                 {`${formatDate(day.date)} — Bruto ${formatCurrency(day.gross)} | Menaje ${formatCurrency(day.menaje)}` +
@@ -288,7 +292,7 @@ export function TipsPDF({ tenantName, period, report, primaryColor, logo }: Tips
                   <Text style={[{ flex: D.amount }, styles.headerText, styles.right]}>Propina</Text>
                 </View>
                 {day.rows.map((r, i) => (
-                  <View key={`${day.date}-${i}`} style={i % 2 === 0 ? styles.tableRow : styles.tableRowAlt}>
+                  <View key={`${day.date}-${i}`} style={i % 2 === 0 ? styles.tableRow : styles.tableRowAlt} wrap={false}>
                     <Text style={{ flex: D.name }}>{r.employeeName}</Text>
                     <Text style={[{ flex: D.hours }, styles.right]}>{r.hoursWorked.toFixed(2)}h</Text>
                     <Text style={[{ flex: D.pct }, styles.right]}>{r.tipPercent}%</Text>
