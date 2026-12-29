@@ -6,6 +6,7 @@ import { resolveBonusesForEmployees } from "@/lib/bonus-service";
 import { resolveDiscountsForEmployees } from "@/lib/discount-service";
 import { clampFinalPay } from "@/lib/discounts";
 import { fetchPayrollPeriodData, mapContestBonuses } from "@/lib/payroll-report";
+import { buildPayrollBreakdown } from "@/lib/payroll-breakdown";
 import { generatePayrollExcel } from "@/lib/excel/payroll-template";
 import { loadTenantLogo } from "@/lib/logo-loader";
 import { NextResponse } from "next/server";
@@ -22,6 +23,7 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const from = url.searchParams.get("from");
   const to = url.searchParams.get("to");
+  const employeeId = url.searchParams.get("employeeId");
   const typeParam = url.searchParams.get("type");
   const reportType: "payroll" | "shifts" = typeParam === "shifts" ? "shifts" : "payroll";
   const payType = reportType === "shifts" ? "SHIFT" : "PAYROLL";
@@ -33,7 +35,7 @@ export async function GET(req: Request) {
   const tenantId = session.user.tenantId;
   const tenant = await prisma.tenant.findUnique({ where: { id: tenantId } });
   const employees = await prisma.employee.findMany({
-    where: { tenantId, payType, ...inPayrollReportWhere(from, to) },
+    where: { tenantId, payType, ...inPayrollReportWhere(from, to), ...(employeeId ? { id: employeeId } : {}) },
     include: { activePeriods: true },
   });
 
@@ -75,9 +77,14 @@ export async function GET(req: Request) {
       };
     });
 
+  // Lo mismo, separado por quincena: alimenta las hojas de desglose.
+  const breakdown = employees.map((emp) =>
+    buildPayrollBreakdown(emp, periodData.get(emp.id)!, bonusMap.get(emp.id)?.byPeriod ?? [], discountMap.get(emp.id)?.byPeriod ?? [])
+  );
+
   const logo = await loadTenantLogo(tenant?.logoUrl);
   const buffer = await generatePayrollExcel(
-    { period: { from, to }, employees: results },
+    { period: { from, to }, employees: results, breakdown },
     tenant?.name ?? "Restaurante",
     tenant?.primaryColor ?? "#C1643F",
     reportType,
@@ -90,7 +97,7 @@ export async function GET(req: Request) {
     action: "EXPORT",
     module: "PAYROLL",
     description: `Exportó el reporte de ${reportType === "shifts" ? "turnos" : "nómina"} en Excel (${from} a ${to})`,
-    after: { format: "EXCEL", reportType, from, to },
+    after: { format: "EXCEL", reportType, from, to, ...(employeeId ? { employeeId } : {}) },
   });
 
   return new Response(buffer as unknown as BodyInit, {

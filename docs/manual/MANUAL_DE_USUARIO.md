@@ -416,7 +416,21 @@ bonos/descuentos son **reglas recurrentes**.
 4. Revisa las tarjetas de totales y la tabla: **horas normales y especiales**,
    **ajustes**, **neto**, **bonos**, **descuentos**, **total final** y **propinas**
    (informativas).
-5. Usa **Exportar PDF (nomina)** o **Exportar Excel (nomina)** para descargar.
+5. Usa **Exportar PDF (nomina)** o **Exportar Excel (nomina)** para descargar. Si elegiste
+   un empleado en **Personal**, el archivo trae solo el suyo.
+
+**Hojas del Excel** (iguales en el reporte de turnos):
+
+| Hoja | Qué muestra |
+|---|---|
+| **Resumen** | El consolidado por empleado y el total final de todo el período. |
+| **Detalle** | Entrada, salida y horas de cada turno. |
+| **Por quincena** | Horas, bruto, ajustes, bonos, descuentos, total final y propinas de cada quincena. |
+| **Descuentos** | Cada descuento fijo o ajuste, con su quincena y su valor. |
+| **Bonos** | Cada bono fijo o ajuste, con su quincena. Los premios de concurso son informativos. |
+| **Propinas por día** | La propina de cada día, con horas y porcentaje, y el subtotal de la quincena. |
+
+En un período de varias quincenas, un ajuste cuenta en la quincena en que empieza su período.
 
 **Datos requeridos:** período.
 **Resultado esperado:** consolidado en pantalla y archivo PDF/Excel descargado.
@@ -445,7 +459,8 @@ período.
 
 **Pasos:** Menú lateral → **Reportes Turnos** → selecciona el período → **Calcular
 turnos** → revisa y exporta con **Exportar PDF (turnos)** / **Exportar Excel (turnos)**.
-**Resultado esperado:** detalle de turnos por empleado en el período elegido.
+**Resultado esperado:** detalle de turnos por empleado en el período elegido. El Excel trae las
+mismas hojas de desglose que el de [nómina](#11-reportes-de-nómina-pdfexcel).
 
 ![Reporte de turnos por empleado y período](img/14-reporte-turnos.png)
 

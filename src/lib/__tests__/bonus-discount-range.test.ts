@@ -155,7 +155,7 @@ describe("resolveDiscountsForEmployees — mismas reglas que los bonos", () => {
 
   it("empleado sin descuentos configurados queda en 0", async () => {
     const r = (await resolveDiscountsForEmployees("t1", "2026-07-01", "2026-07-15", EMP)).get("e1")!;
-    expect(r).toEqual({ discounts: [], totalDiscounts: 0 });
+    expect(r).toEqual({ discounts: [], totalDiscounts: 0, byPeriod: [] });
   });
 });
 
