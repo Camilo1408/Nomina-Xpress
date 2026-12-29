@@ -21,6 +21,7 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const from = url.searchParams.get("from");
   const to = url.searchParams.get("to");
+  const employeeId = url.searchParams.get("employeeId");
   const typeParam = url.searchParams.get("type");
   const reportType: "payroll" | "shifts" = typeParam === "shifts" ? "shifts" : "payroll";
   const payType = reportType === "shifts" ? "SHIFT" : "PAYROLL";
@@ -32,7 +33,7 @@ export async function GET(req: Request) {
   const tenantId = session.user.tenantId;
   const tenant = await prisma.tenant.findUnique({ where: { id: tenantId } });
   const employees = await prisma.employee.findMany({
-    where: { tenantId, payType, ...inPayrollReportWhere(from, to) },
+    where: { tenantId, payType, ...inPayrollReportWhere(from, to), ...(employeeId ? { id: employeeId } : {}) },
     include: { activePeriods: true },
   });
 
@@ -95,7 +96,7 @@ export async function GET(req: Request) {
     action: "EXPORT",
     module: "PAYROLL",
     description: `Exportó el reporte de ${reportType === "shifts" ? "turnos" : "nómina"} en PDF (${from} a ${to})`,
-    after: { format: "PDF", reportType, from, to },
+    after: { format: "PDF", reportType, from, to, ...(employeeId ? { employeeId } : {}) },
   });
 
   return new Response(buffer as unknown as BodyInit, {

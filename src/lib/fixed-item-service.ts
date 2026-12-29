@@ -8,6 +8,8 @@ import {
   biweeklyPeriodsInRange,
   computeBonusApplied,
   type BonusApplied,
+  type BonusFrequency,
+  type BonusMonthlyMode,
 } from "@/lib/bonuses";
 import { HISTORY_START, overlapsRange, type ActivePeriodLike } from "@/lib/employee-history";
 import {
@@ -34,6 +36,24 @@ export interface FixedItemEmployee {
 
 export type FixedItemApplied = Omit<BonusApplied, "bonusId"> & { itemId: string };
 
+/** Lo que un bono o descuento fijo aportó en UNA quincena. */
+export interface FixedItemInPeriod {
+  name: string;
+  description: string | null;
+  frequency: BonusFrequency;
+  monthlyMode: BonusMonthlyMode | null;
+  /** Primer día de la quincena. */
+  quincena: string;
+  amount: number;
+}
+
+export interface FixedItemsOfEmployee {
+  applied: FixedItemApplied[];
+  /** Los mismos valores de `applied`, sin sumar entre quincenas: suman también `total`. */
+  byPeriod: FixedItemInPeriod[];
+  total: number;
+}
+
 /**
  * Bonos o descuentos de cada empleado en [from, to]. El rango se descompone en quincenas y en
  * cada una:
@@ -49,9 +69,9 @@ export async function resolveFixedItems(
   from: string,
   to: string,
   employees: FixedItemEmployee[]
-): Promise<Map<string, { applied: FixedItemApplied[]; total: number }>> {
-  const result = new Map<string, { applied: FixedItemApplied[]; total: number }>();
-  for (const emp of employees) result.set(emp.id, { applied: [], total: 0 });
+): Promise<Map<string, FixedItemsOfEmployee>> {
+  const result = new Map<string, FixedItemsOfEmployee>();
+  for (const emp of employees) result.set(emp.id, { applied: [], byPeriod: [], total: 0 });
   if (employees.length === 0) return result;
 
   const query = {
@@ -100,6 +120,10 @@ export async function resolveFixedItems(
         line.appliedAmount += amount;
         line.periodsCount += 1;
         lines.set(key, line);
+        bucket.byPeriod.push({
+          name: item.name, description: item.description ?? null, frequency: config.frequency,
+          monthlyMode: config.monthlyMode, quincena: period.start, amount,
+        });
       });
       for (const line of lines.values()) {
         bucket.applied.push(line);

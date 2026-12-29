@@ -220,7 +220,7 @@ describe("La zona horaria del servidor no cambia nada", () => {
       process.env.TZ = zona;
       const wb = new ExcelJS.Workbook();
       const buffer = await generatePayrollExcel(
-        { period: { from: "2026-11-01", to: "2026-11-15" }, employees: [emp] }, "X", "#C1643F", "payroll", null,
+        { period: { from: "2026-11-01", to: "2026-11-15" }, employees: [emp], breakdown: [] }, "X", "#C1643F", "payroll", null,
       );
       await wb.xlsx.load(buffer as unknown as ArrayBuffer);
       const hoja = wb.getWorksheet("Detalle")!;

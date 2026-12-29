@@ -47,7 +47,7 @@ const EMPLEADO: PayrollWithExtras = {
 
 async function buildSheet() {
   const buffer = await generatePayrollExcel(
-    { period: { from: "2026-07-01", to: "2026-07-15" }, employees: [EMPLEADO] },
+    { period: { from: "2026-07-01", to: "2026-07-15" }, employees: [EMPLEADO], breakdown: [] },
     "Cucina dei Fiori",
     "#C1643F",
     "payroll",
@@ -102,7 +102,7 @@ describe("Excel de nómina — columna Total Final", () => {
 describe("[CP-35] Excel de nómina con pocos datos", () => {
   const abrir = async (employees: PayrollWithExtras[]) => {
     const buffer = await generatePayrollExcel(
-      { period: { from: "2026-07-01", to: "2026-07-15" }, employees }, "Cucina dei Fiori", "#C1643F", "payroll", null,
+      { period: { from: "2026-07-01", to: "2026-07-15" }, employees, breakdown: [] }, "Cucina dei Fiori", "#C1643F", "payroll", null,
     );
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(buffer as unknown as ArrayBuffer);

@@ -4,6 +4,8 @@ import { calculateHours } from "@/lib/payroll";
 import { flattenEntryShifts } from "@/lib/shift-times";
 import type { LoadedLogo } from "@/lib/logo-loader";
 import type { PayrollWithExtras } from "@/lib/report-types";
+import type { EmployeeBreakdown } from "@/lib/payroll-breakdown";
+import { addBreakdownSheets } from "@/lib/excel/payroll-breakdown-sheets";
 
 type PayrollWithTips = PayrollWithExtras;
 
@@ -15,7 +17,7 @@ const REPORT_TITLES: Record<ExcelReportType, string> = {
 };
 
 export async function generatePayrollExcel(
-  data: { period: { from: string; to: string }; employees: PayrollWithTips[] },
+  data: { period: { from: string; to: string }; employees: PayrollWithTips[]; breakdown: EmployeeBreakdown[] },
   tenantName: string,
   primaryColor: string,
   reportType: ExcelReportType = "payroll",
@@ -202,6 +204,8 @@ export async function generatePayrollExcel(
       }
     });
   });
+
+  addBreakdownSheets(workbook, data.breakdown);
 
   const buffer = await workbook.xlsx.writeBuffer();
   return Buffer.from(buffer);

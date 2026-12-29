@@ -93,6 +93,7 @@ export function ReportsClient({ employees, canExportPdf, canExportExcel, canAddA
 
   function downloadExport(format: "pdf" | "excel") {
     const params = new URLSearchParams({ from, to, type: reportType });
+    if (selectedEmployee) params.set("employeeId", selectedEmployee);
     const url = `/api/admin/reports/payroll/export/${format === "pdf" ? "pdf" : "excel"}?${params}`;
     window.open(url, "_blank");
   }
