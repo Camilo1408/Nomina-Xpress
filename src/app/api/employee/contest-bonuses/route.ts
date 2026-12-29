@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { NextResponse } from "next/server";
+import { forbidden, unauthorized } from "@/lib/api-response";
 
 /**
  * Bonos de concurso del empleado en sesión, para la quincena consultada.
@@ -9,9 +10,8 @@ import { NextResponse } from "next/server";
  */
 export async function GET(req: Request) {
   const session = await auth();
-  if (!session?.user?.employeeId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  if (!session) return unauthorized();
+  if (!session.user.employeeId) return forbidden(); // con sesión, pero sin ficha de empleado (CP-50)
 
   const url = new URL(req.url);
   const from = url.searchParams.get("from");

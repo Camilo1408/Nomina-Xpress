@@ -55,6 +55,13 @@ jobs:
       - name: Pruebas con cobertura (Vitest)
         run: npm run test:coverage
 
+      # CP-37: con 100 empleados, ningún reporte ni exportación pasa de 10 s. Va aparte y a solas
+      # para que el tiempo sea el del reporte y no el de las demás pruebas.
+      - name: Rendimiento con 100 empleados
+        run: npm run test:rendimiento
+        env:
+          RENDIMIENTO_TOPE_MS: "10000"
+
       - name: Guardado y retención de backups
         run: node scripts/test-backup-storage.mjs
 

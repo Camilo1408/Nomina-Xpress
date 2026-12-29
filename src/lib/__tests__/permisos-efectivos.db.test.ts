@@ -7,7 +7,7 @@ import { prisma } from "@/lib/db";
 import {
   buildDelegationContext, checkTargetChange, grantAboveResponse, loadDelegationContext, selfChangeResponse, ungrantable,
 } from "@/lib/delegation";
-import { getEffectivePermissions, hasPermission, resolvePermissionsSync } from "@/lib/get-permissions";
+import { getEffectivePermissions, getSessionPermissions, hasPermission, resolvePermissionsSync, sessionCan } from "@/lib/get-permissions";
 import { ALL_PERMISSION_KEYS, BASE_ROLE_PERMISSIONS, PERMISSION_LABELS, PERMISSIONS } from "@/lib/permission-keys";
 import { isTokenStillValid } from "@/lib/session-guard";
 
@@ -36,7 +36,7 @@ async function rol(userId: string, claves: string[], over: { active?: boolean; t
 }
 
 describe("[RN-14] permisos efectivos de un usuario guardado", () => {
-  it("un permiso individual agrega y otro retira sobre el rol base", async () => {
+  it("[CP-19] un permiso individual agrega y otro retira sobre el rol base", async () => {
     const { empleado, superadmin } = a.users;
     await override(empleado.id, TIPS_VIEW, true);
     expect(await permisos("empleado")).toEqual([...BASE_ROLE_PERMISSIONS.EMPLOYEE, TIPS_VIEW].sort());
@@ -48,14 +48,14 @@ describe("[RN-14] permisos efectivos de un usuario guardado", () => {
     expect(await permisos("superadmin")).toEqual(BASE_ROLE_PERMISSIONS.SUPERADMIN.filter((k) => k !== TIPS_VIEW).sort());
   });
 
-  it("[NEG] el rol personalizado reemplaza al base y descarta claves que no existen", async () => {
+  it("[CP-19][NEG] el rol personalizado reemplaza al base y descarta claves que no existen", async () => {
     await rol(a.users.admin.id, [TIPS_VIEW, "clave:inventada"]);
     expect(await permisos("admin")).toEqual([TIPS_VIEW]);
     const u = { role: "ADMIN", customRole: { permissions: JSON.stringify([TIPS_VIEW, "clave:inventada"]), active: true, tenantId: "t" } };
     expect([...resolvePermissionsSync(u, "t")]).toEqual([TIPS_VIEW]);
   });
 
-  it("[NEG] un rol de otro restaurante o un rol base desconocido no dan permisos", async () => {
+  it("[CP-19][NEG] un rol de otro restaurante o un rol base desconocido no dan permisos", async () => {
     const b = await seedTenant("b");
     await rol(a.users.empleado.id, [PAYROLL_VIEW], { tenantId: b.tenantId });
     expect(await permisos("empleado")).toEqual([...BASE_ROLE_PERMISSIONS.EMPLOYEE].sort());
@@ -65,6 +65,25 @@ describe("[RN-14] permisos efectivos de un usuario guardado", () => {
     await prisma.user.update({ where: { id: a.users.empleado.id }, data: { role: "INVENTADO", customRoleId: null } });
     expect(await permisos("empleado")).toEqual([]);
     expect([...resolvePermissionsSync({ role: "INVENTADO" }, "a")]).toEqual([]);
+  });
+});
+
+describe("[RN-14] permisos de la sesión", () => {
+  it("con una sesión completa son los del usuario guardado", async () => {
+    const s = a.sessionOf("admin");
+    expect([...(await getSessionPermissions(s))].sort()).toEqual(await permisos("admin"));
+    await override(s.user.id, TIPS_VIEW, false);
+    expect(await sessionCan(s, TIPS_VIEW)).toBe(false);
+  });
+
+  // Prisma ignora un filtro `undefined`: sin esta guardia, una sesión sin restaurante
+  // recibiría los permisos del usuario sin comprobar a cuál pertenece.
+  it("[NEG] una sesión nula o incompleta no tiene ninguno, aunque el usuario exista", async () => {
+    const { id, tenantId } = a.sessionOf("proprietario").user;
+    for (const s of [null, {}, { user: {} }, { user: { id } }, { user: { id, tenantId: null } }, { user: { tenantId } }]) {
+      expect([...(await getSessionPermissions(s))], JSON.stringify(s)).toEqual([]);
+      expect(await sessionCan(s, TIPS_VIEW)).toBe(false);
+    }
   });
 });
 

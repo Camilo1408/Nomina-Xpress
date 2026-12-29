@@ -42,7 +42,7 @@ describe("Marca del restaurante", () => {
     expect((await prisma.tenant.findUniqueOrThrow({ where: { id: b.tenantId } })).name).toBe("Restaurante b");
   });
 
-  it("[NEG] color inválido 400; sin permiso 403; sin sesión 401, también en el logo", async () => {
+  it("[CP-33][NEG] color inválido 400; sin permiso 403; sin sesión 401, también en el logo", async () => {
     const formulario = () => new Request("http://localhost", { method: "POST", body: new FormData() });
     expect((await guardarMarca(jsonRequest("PUT", { primaryColor: "rojo" }))).status).toBe(400);
     expect((await subirLogo(formulario())).status).toBe(400);
@@ -53,7 +53,7 @@ describe("Marca del restaurante", () => {
     }
   });
 
-  it("[NEG] un logo de más de 2 MB o que no es imagen se rechaza y no se guarda", async () => {
+  it("[CP-33][NEG] un logo de más de 2 MB o que no es imagen se rechaza y no se guarda", async () => {
     for (const bytes of [new Uint8Array(2 * 1024 * 1024 + 1), new TextEncoder().encode("<svg onload=alert(1)>")]) {
       const form = new FormData();
       form.set("file", new File([bytes], "logo.png"));
@@ -134,7 +134,7 @@ describe("Mi horario", () => {
       },
     });
 
-  it("muestra el último publicado, solo con sus turnos; el borrador no se ve", async () => {
+  it("[CP-30] muestra el último publicado, solo con sus turnos; el borrador no se ve", async () => {
     await semana("2026-11-02", true);
     await semana("2026-11-09", false);
     session = a.sessionOf("empleado");
@@ -207,7 +207,7 @@ describe("[RN-15] Purga de auditoría", () => {
     return { tenantId: a.tenantId, username: "u", role: "ADMIN", action: "UPDATE", module: "TIPS", description: `hace ${meses}`, createdAt };
   };
 
-  it("borra solo lo más antiguo que la retención", async () => {
+  it("[CP-26] borra solo lo más antiguo que la retención", async () => {
     vi.stubEnv("CRON_SECRET", "solo-para-pruebas");
     await prisma.auditLog.createMany({ data: [fila(7), fila(5), fila(1)] });
     expect(await (await llamar("Bearer solo-para-pruebas")).json()).toMatchObject({ ok: true, deleted: 1, retentionMonths: 6 });
@@ -216,7 +216,7 @@ describe("[RN-15] Purga de auditoría", () => {
     expect((await prisma.auditLog.findMany()).map((f) => f.description)).toEqual(["hace 1"]);
   });
 
-  it("[NEG] sin el secreto no borra: 401, y 500 si no está configurado", async () => {
+  it("[CP-26][NEG] sin el secreto no borra: 401, y 500 si no está configurado", async () => {
     await prisma.auditLog.createMany({ data: [fila(7)] });
     vi.stubEnv("CRON_SECRET", "solo-para-pruebas");
     expect((await llamar()).status).toBe(401);

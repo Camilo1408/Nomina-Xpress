@@ -140,6 +140,9 @@ describe("Crear un concurso", () => {
     ["fin anterior al inicio", { startDate: FIN, endDate: INICIO }],
     ["fecha con otro formato", { startDate: "03/03/2025" }],
     ["dos ítems con el mismo nombre", { items: [body().items[0], { ...body().items[1], name: "ventas" }] }],
+    ["sin nombre", { name: "" }],
+    ["un porcentaje negativo", { items: [{ ...body().items[0], percent: -1 }] }],
+    ["un ítem con 20,01 %", { items: [{ ...body().items[0], percent: 20.01 }] }],
     ["un ítem con más del 20 %", { items: [{ ...body().items[0], percent: 20.5 }] }],
     ["un ítem con 0 %", { items: [{ ...body().items[0], percent: 0 }] }],
     ["un porcentaje con tres decimales", { items: [{ ...body().items[0], percent: 1.234 }] }],
@@ -147,12 +150,12 @@ describe("Crear un concurso", () => {
     ["modalidad de pago desconocida", { payoutMode: "MENSUAL" }],
     // Antes respondía 500: el recorrido del rango lanzaba una excepción sin atrapar.
     ["un rango de más de 800 días", { startDate: "2025-01-01", endDate: "2027-03-12" }],
-  ])("[NEG] %s responde 400", async (_caso, over) => {
+  ])("[CP-08][NEG] %s responde 400", async (_caso, over) => {
     expect((await crear(over)).status).toBe(400);
     expect(await prisma.contest.count()).toBe(0);
   });
 
-  it("[LIM] los ítems de un concurso pueden sumar 20 %, pero no más", async () => {
+  it("[CP-08][LIM] los ítems de un concurso pueden sumar 20 %, pero no más", async () => {
     const dos = (p1: number, p2: number) => ({ items: [{ ...body().items[0], percent: p1 }, { ...body().items[1], percent: p2 }] });
     expect((await crear(dos(12, 8))).status).toBe(201);
     const pasado = await crear({ name: "Otro", startDate: "2025-05-01", endDate: "2025-05-15", ...dos(12, 8.01) });
@@ -190,7 +193,7 @@ describe("Activar: el concurso empieza a reservar", () => {
     expect((await prisma.contest.findUniqueOrThrow({ where: { id: c.id } })).status).toBe("BORRADOR");
   });
 
-  it("al confirmar, reserva sobre los días ya registrados y sobre los que se registren después", async () => {
+  it("[CP-07] al confirmar, reserva sobre los días ya registrados y sobre los que se registren después", async () => {
     await propina(D1, 200_000);
     const c = await nuevo();
     const res = await activar(c.id, { confirmImpact: true });
@@ -221,12 +224,14 @@ describe("Activar: el concurso empieza a reservar", () => {
     expect(guardado.activatedAt).not.toBeNull();
   });
 
-  it("[NEG] activar dos veces, o un concurso cancelado, responde 409", async () => {
+  it("[CP-10][NEG] activar dos veces, o un concurso cancelado, responde 409", async () => {
     const c = await nuevo();
     await activar(c.id);
     expect((await activar(c.id)).status).toBe(409);
     await cancelar(c.id);
     expect((await activar(c.id)).status).toBe(409);
+    expect((await finalizar(c.id, { confirmEarly: true })).status).toBe(409);
+    expect((await prisma.contest.findUniqueOrThrow({ where: { id: c.id } })).status).toBe("CANCELADO");
   });
 
   it("[NEG] dos concursos que se solapan no pueden pasar juntos del 20 % en ningún día", async () => {
@@ -464,7 +469,7 @@ describe("Finalizar, adjudicar y pagar", () => {
     expect((await resultados(c.id, "no-existe", [{ employeeId: a.ana.id, value: 1 }])).status).toBe(404);
   });
 
-  it("ciclo completo: el bono es exactamente lo reservado, se paga en dos cuotas y el concurso queda PAGADO", async () => {
+  it("[CP-09][CP-11][CP-12] ciclo completo: el bono es exactamente lo reservado, se paga en dos cuotas y el concurso queda PAGADO", async () => {
     const { c, ventas, postres } = await activo();
     await resultados(c.id, ventas.id, [{ employeeId: a.ana.id, value: 12 }, { employeeId: a.luis.id, value: 8 }]);
 
@@ -536,7 +541,7 @@ describe("Finalizar, adjudicar y pagar", () => {
       .toEqual([[1, 7_500, 2], [2, 7_500, 2]]);
     expect((await myBonusesRoute(getRequest())).status).toBe(400);
     session = a.sessionOf("admin"); // sin empleado enlazado
-    expect((await myBonusesRoute(getRequest({ from: "2025-03-16", to: "2025-04-30" }))).status).toBe(401);
+    expect((await myBonusesRoute(getRequest({ from: "2025-03-16", to: "2025-04-30" }))).status).toBe(403);
 
     session = a.sessionOf("proprietario");
     const pago2 = await pagar(cuota2.id);
@@ -708,7 +713,7 @@ describe("Finalizar, adjudicar y pagar", () => {
     expect(await prisma.contestBonus.count()).toBe(0);
   });
 
-  it("anular un bono cancela sus cuotas pendientes y conserva lo ya pagado", async () => {
+  it("[CP-11] anular un bono cancela sus cuotas pendientes y conserva lo ya pagado", async () => {
     const { c, ventas } = await activo();
     await resultados(c.id, ventas.id, [{ employeeId: a.ana.id, value: 12 }]);
     await finalizar(c.id);

@@ -210,7 +210,7 @@ describe("total final a pagar — la cadena bruto → neto → total", () => {
 });
 
 describe("consistencia entre pantalla, PDF, Excel y portal del empleado", () => {
-  it("el PDF exporta el mismo total final que la pantalla (sin propinas)", async () => {
+  it("[CP-34] el PDF exporta el mismo total final que la pantalla (sin propinas)", async () => {
     const pdf = await pdfReport();
     expect(pdf.finalPay).toBe(FINAL);
     expect(pdf.netPay).toBe(NET);
@@ -224,7 +224,7 @@ describe("consistencia entre pantalla, PDF, Excel y portal del empleado", () => 
     expect(xls.totalTips).toBe(TIPS_TOTAL);
   });
 
-  it("el portal del empleado muestra el mismo total final", async () => {
+  it("[CP-30] el portal del empleado muestra el mismo total final", async () => {
     const portal = await portalReport();
     expect(portal.netPayWithBonusesAndDiscounts).toBe(FINAL);
     expect(portal.netPay).toBe(NET);

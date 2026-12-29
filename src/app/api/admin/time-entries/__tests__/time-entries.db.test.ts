@@ -71,7 +71,7 @@ describe("POST /api/admin/time-entries", () => {
     }
   });
 
-  it("[NEG] el festivo de otro cliente no vuelve especial el día", async () => {
+  it("[CP-02][NEG] el festivo de otro cliente no vuelve especial el día", async () => {
     await prisma.holiday.create({ data: { tenantId: b.tenantId, name: "Ajeno", month: 11, day: 4, year: null } });
     expect((await (await crear(turno())).json()).isSpecial).toBe(false);
   });
