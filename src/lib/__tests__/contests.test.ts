@@ -132,7 +132,7 @@ describe("canTransition", () => {
     }
   });
 
-  it("no permite salir de PAGADO ni de CANCELADO", () => {
+  it("[CP-10] no permite salir de PAGADO ni de CANCELADO", () => {
     expect(canTransition("PAGADO", "ACTIVO")).toBe(false);
     expect(canTransition("PAGADO", "CANCELADO")).toBe(false);
     expect(canTransition("CANCELADO", "ACTIVO")).toBe(false);

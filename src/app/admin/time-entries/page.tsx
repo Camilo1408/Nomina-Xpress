@@ -9,15 +9,7 @@ import { TimeEntryActions } from "@/components/admin/time-entries/TimeEntryActio
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { requirePagePermission } from "@/lib/require-permission";
 import { PERMISSIONS } from "@/lib/permission-keys";
-
-// Paginación: máximo 20 por página, opciones 10/15/20, por defecto 15.
-const PAGE_SIZE_OPTIONS = [10, 15, 20] as const;
-const DEFAULT_PAGE_SIZE = 15;
-
-function resolvePageSize(raw?: string): number {
-  const n = Number(raw);
-  return (PAGE_SIZE_OPTIONS as readonly number[]).includes(n) ? n : DEFAULT_PAGE_SIZE;
-}
+import { PAGE_SIZE_OPTIONS, resolvePageSize } from "@/lib/pagination";
 
 function calculateHours(checkIn: Date, checkOut: Date | null): string {
   if (!checkOut) return "—";

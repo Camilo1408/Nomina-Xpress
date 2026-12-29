@@ -10,6 +10,7 @@
     "lint": "eslint",
     "test": "vitest",
     "test:coverage": "vitest run --coverage",
+    "test:rendimiento": "vitest run src/app/api/__tests__/escalabilidad.db.test.ts",
     "test:e2e": "playwright test",
     "test:e2e:integracion": "playwright test -c playwright.integracion.config.ts",
     "db:seed": "tsx prisma/seed.ts",

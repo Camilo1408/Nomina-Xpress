@@ -303,6 +303,8 @@ Una variable nueva se agrega al esquema, a `ENV_KEYS` y a `.env.example` (una pr
 
 ## Reglas No Negociables
 
+Aplican a **todo cambio futuro**: seguridad, robustez y escalabilidad no son opcionales.
+
 1. **Aislar por `tenantId` siempre.** Toda query incluye `where: { tenantId: session.user.tenantId }` (cada cliente tiene su propia BD con un único tenant; no se comparte BD entre clientes).
 2. **TypeScript strict, cero `any`.** Los cálculos de nómina con tipos incorrectos = salarios erróneos.
 3. **`isSpecial` siempre en servidor.** El servidor tiene `date-holidays` y timezone correcto.
@@ -311,3 +313,10 @@ Una variable nueva se agrega al esquema, a `ENV_KEYS` y a `.env.example` (una pr
 6. **Formato de moneda consistente.** Siempre usar `formatCurrency()` de `@/lib/utils`.
 7. **Cero secretos en el repositorio.** Ni contraseñas, ni tokens, ni URLs de producción con credenciales. El repositorio es público y tiene secret scanning y push protection activos.
 8. **Migración antes que código.** Un cambio de esquema se aplica con su script en el demo antes del merge y en cada cliente antes de promoverlo (ver `docs/operacion/DESPLIEGUES.md`).
+9. **Toda ruta de la API se declara en `src/test/route-manifest.ts`** con su permiso y un cuerpo válido. Con eso se prueba sola: sin sesión, sin permiso, datos de otro restaurante y JSON roto (CP-21 a CP-24, CP-49). Una ruta sin declarar hace fallar el CI.
+10. **Toda pantalla de `/admin` llama a `requirePagePermission`** y cabe en un celular de 375 px (CP-20, CP-39). Las dos pruebas leen las carpetas de `src/app`: una pantalla nueva entra sola.
+11. **Ninguna consulta dentro de un ciclo.** El número de consultas no depende de cuántos empleados haya; `escalabilidad.db.test.ts` lo mide con 10 y con 100 (CP-37, CP-38). Los listados que crecen con el tiempo se paginan (`src/lib/pagination.ts`).
+12. **Lo que guarda varias cosas va en una transacción**, y se prueba que un fallo a la mitad no deja nada a medias.
+13. **Los PDF no cortan contenido:** un bloque `wrap={false}` debe caber en una hoja; si puede crecer, se parte entre filas.
+14. **Los mínimos solo suben.** Cobertura (`vitest.config.ts`) y mutación (`stryker.config.mjs`) no se bajan para que pase el CI, y no se saltan pruebas (`skip`).
+15. **Cada caso del Plan de Calidad lleva su etiqueta** `[CP-nn]` o `[RN-nn]` en el título de la prueba.

@@ -44,7 +44,7 @@ const tokenDe = (who: keyof SeededTenant["users"], over: Record<string, unknown>
 const renovar = (token: Record<string, unknown>) => cfg().callbacks.jwt({ token });
 
 describe("Token de sesión (RN-19)", () => {
-  it("al entrar guarda usuario, rol, restaurante y versión de sesión", async () => {
+  it("[CP-14] al entrar guarda usuario, rol, restaurante y versión de sesión", async () => {
     const u = a.users.empleado;
     const token = await cfg().callbacks.jwt({
       token: {},

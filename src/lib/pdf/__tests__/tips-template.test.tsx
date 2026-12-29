@@ -30,6 +30,29 @@ describe("PDF de propinas", () => {
   });
 });
 
+describe("PDF de propinas — equipos grandes", () => {
+  // Un bloque que no se puede partir y no cabe en la hoja se corta: esas filas no salen.
+  it("[LIM] un día con más personas de las que caben en una hoja sigue en la siguiente", async () => {
+    const paginas = async (personas: number) => {
+      const report = aggregateTipsReport([
+        {
+          date: "2026-09-01", totalAmount: 100_000, menaje: 10_000, contestReserved: 0, netAmount: 90_000, notes: null,
+          distributions: Array.from({ length: personas }, (_, i) => ({
+            employeeId: `e${i}`, hoursWorked: 8, tipPercent: 100, effectiveHours: 8, amount: 900, employee: { name: `Persona ${i}` },
+          })),
+        },
+      ]);
+      // Solo el detalle por día: la tabla de asignación ya se partía bien.
+      const pdf = await renderToBuffer(
+        TipsPDF({ tenantName: "X", period: { from: "2026-09-01", to: "2026-09-15" }, report: { ...report, byEmployee: [] }, primaryColor: "#C1643F" })
+      );
+      return (pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) ?? []).length;
+    };
+    expect(await paginas(10)).toBe(2);
+    expect(await paginas(100)).toBeGreaterThanOrEqual(4);
+  });
+});
+
 describe("PDF de propinas — concursos", () => {
   const report = aggregateTipsReport(
     [{ date: "2026-07-01", totalAmount: 100_000, menaje: 10_000, contestReserved: 2_000, netAmount: 88_000, notes: null, distributions: [] }],

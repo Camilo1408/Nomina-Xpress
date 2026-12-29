@@ -55,6 +55,11 @@ interface PayrollPDFProps {
   logo?: PdfLogo;
 }
 
+/** Líneas de un empleado que caben con holgura en una hoja A4, junto a su firma. */
+const MAX_LINES_TOGETHER = 20;
+const lineCount = (e: PayrollWithTips) =>
+  e.rateSegments.length * 2 + e.adjustments.length + e.bonuses.length + e.discounts.length + e.contestBonuses.length;
+
 const REPORT_TITLES: Record<PdfReportType, string> = {
   payroll: "Reporte de Nómina",
   shifts: "Reporte de Turnos",
@@ -93,7 +98,8 @@ export function PayrollPDF({
         </View>
 
         {employees.map((emp) => (
-          <View key={emp.employeeId} style={styles.section} wrap={false}>
+          // Un empleado se mantiene junto si cabe en una hoja; con más líneas se parte entre filas.
+          <View key={emp.employeeId} style={styles.section} wrap={lineCount(emp) > MAX_LINES_TOGETHER}>
             <Text style={styles.employeeName}>{emp.employeeName}</Text>
             <View style={styles.table}>
               <View style={styles.tableHeader}>
@@ -108,7 +114,7 @@ export function PayrollPDF({
                 return (
                   <View key={seg.effectiveFrom ?? si}>
                     {(seg.normalHours > 0 || emp.rateSegments.length === 1) && (
-                      <View style={styles.tableRow}>
+                      <View style={styles.tableRow} wrap={false}>
                         <Text style={styles.col1}>{`Horas normales${desde}`}</Text>
                         <Text style={styles.col2}>{formatHours(seg.normalHours)}</Text>
                         <Text style={styles.col3}>{formatCurrency(seg.hourlyRateNormal)}</Text>
@@ -116,7 +122,7 @@ export function PayrollPDF({
                       </View>
                     )}
                     {seg.specialHours > 0 && (
-                      <View style={styles.tableRowAlt}>
+                      <View style={styles.tableRowAlt} wrap={false}>
                         <Text style={styles.col1}>{`Horas especiales (Dom/Fest)${desde}`}</Text>
                         <Text style={styles.col2}>{formatHours(seg.specialHours)}</Text>
                         <Text style={styles.col3}>{formatCurrency(seg.hourlyRateSpecial)}</Text>
@@ -127,7 +133,7 @@ export function PayrollPDF({
                 );
               })}
               {emp.rateSegments.length === 0 && (
-                <View style={styles.tableRow}>
+                <View style={styles.tableRow} wrap={false}>
                   <Text style={styles.col1}>Horas normales</Text>
                   <Text style={styles.col2}>{formatHours(0)}</Text>
                   <Text style={styles.col3}>{formatCurrency(emp.hourlyRateNormal)}</Text>
@@ -135,7 +141,7 @@ export function PayrollPDF({
                 </View>
               )}
               {emp.adjustments.map((adj, i) => (
-                <View key={i} style={i % 2 === 0 ? styles.tableRow : styles.tableRowAlt}>
+                <View key={i} style={i % 2 === 0 ? styles.tableRow : styles.tableRowAlt} wrap={false}>
                   <Text style={styles.col1}>{adj.description}</Text>
                   <Text style={styles.col2}></Text>
                   <Text style={styles.col3}>{adj.type === "BONUS" ? "Bono" : "Descuento"}</Text>
@@ -145,7 +151,7 @@ export function PayrollPDF({
                 </View>
               ))}
               {emp.bonuses.map((b, i) => (
-                <View key={`${b.bonusId}-${i}`} style={(emp.adjustments.length + i) % 2 === 0 ? styles.tableRow : styles.tableRowAlt}>
+                <View key={`${b.bonusId}-${i}`} style={(emp.adjustments.length + i) % 2 === 0 ? styles.tableRow : styles.tableRowAlt} wrap={false}>
                   <Text style={styles.col1}>Bono: {b.name}</Text>
                   <Text style={styles.col2}></Text>
                   <Text style={styles.col3}>Bono</Text>
@@ -153,7 +159,7 @@ export function PayrollPDF({
                 </View>
               ))}
               {emp.totalBonuses > 0 && (
-                <View style={styles.tableRow}>
+                <View style={styles.tableRow} wrap={false}>
                   <Text style={[styles.col1, { fontFamily: "Helvetica-Bold" }]}>Total bonos</Text>
                   <Text style={styles.col2}></Text>
                   <Text style={styles.col3}></Text>
@@ -161,7 +167,7 @@ export function PayrollPDF({
                 </View>
               )}
               {emp.discounts.map((d, i) => (
-                <View key={`${d.discountId}-${i}`} style={i % 2 === 0 ? styles.tableRowAlt : styles.tableRow}>
+                <View key={`${d.discountId}-${i}`} style={i % 2 === 0 ? styles.tableRowAlt : styles.tableRow} wrap={false}>
                   <Text style={styles.col1}>Descuento: {d.name}</Text>
                   <Text style={styles.col2}></Text>
                   <Text style={styles.col3}>Descuento</Text>
@@ -169,19 +175,19 @@ export function PayrollPDF({
                 </View>
               ))}
               {emp.totalDiscounts > 0 && (
-                <View style={styles.tableRow}>
+                <View style={styles.tableRow} wrap={false}>
                   <Text style={[styles.col1, { fontFamily: "Helvetica-Bold" }]}>Total descuentos</Text>
                   <Text style={styles.col2}></Text>
                   <Text style={styles.col3}></Text>
                   <Text style={[styles.col4, { color: "#B94040", fontFamily: "Helvetica-Bold" }]}>-{formatCurrency(emp.totalDiscounts)}</Text>
                 </View>
               )}
-              <View style={styles.totalRow}>
+              <View style={styles.totalRow} wrap={false}>
                 <Text style={styles.totalLabel}>TOTAL FINAL A PAGAR</Text>
                 <Text style={[styles.totalValue, styles.netPay]}>{formatCurrency(emp.finalPay)}</Text>
               </View>
               {emp.totalTips > 0 && (
-                <View style={[styles.tableRow, { backgroundColor: "#FFF8F4" }]}>
+                <View style={[styles.tableRow, { backgroundColor: "#FFF8F4" }]} wrap={false}>
                   <Text style={[styles.col1, { color: "#7A6358", fontSize: 9 }]}>Propinas acumuladas del período (informativo)</Text>
                   <Text style={styles.col2}></Text>
                   <Text style={styles.col3}></Text>
@@ -191,7 +197,7 @@ export function PayrollPDF({
               {/* Bonos de concurso: mismo tratamiento informativo que las propinas.
                   Nunca entran en TOTAL FINAL A PAGAR. */}
               {emp.contestBonuses.map((cb) => (
-                <View key={cb.paymentId} style={[styles.tableRow, { backgroundColor: "#FFF8F4" }]}>
+                <View key={cb.paymentId} style={[styles.tableRow, { backgroundColor: "#FFF8F4" }]} wrap={false}>
                   <Text style={[styles.col1, { color: "#7A6358", fontSize: 9 }]}>
                     Bono concurso: {cb.contestName} · {cb.itemName}
                     {cb.totalInstallments > 1 ? ` (cuota ${cb.installment} de ${cb.totalInstallments})` : ""}
@@ -203,7 +209,7 @@ export function PayrollPDF({
                 </View>
               ))}
               {(emp.totalTips > 0 || emp.totalContestBonus > 0) && (
-                <View style={[styles.tableRow, { backgroundColor: "#FFF8F4" }]}>
+                <View style={[styles.tableRow, { backgroundColor: "#FFF8F4" }]} wrap={false}>
                   <Text style={[styles.col1, { color: "#7A6358", fontSize: 9, fontFamily: "Helvetica-Bold" }]}>
                     Total informativo recibido
                   </Text>
@@ -215,7 +221,7 @@ export function PayrollPDF({
                 </View>
               )}
             </View>
-            <View style={styles.signatureBlock}>
+            <View style={styles.signatureBlock} wrap={false}>
               <View style={styles.signatureLine} />
               <Text style={styles.signatureLabel}>
                 {reportType === "shifts" ? "Firma del contratista" : "Firma del personal"}: {emp.employeeName}

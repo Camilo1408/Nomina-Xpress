@@ -98,3 +98,38 @@ describe("Excel de nómina — columna Total Final", () => {
     expect(totalRow.getCell(6).value).toBe(890_895);
   });
 });
+
+describe("[CP-35] Excel de nómina con pocos datos", () => {
+  const abrir = async (employees: PayrollWithExtras[]) => {
+    const buffer = await generatePayrollExcel(
+      { period: { from: "2026-07-01", to: "2026-07-15" }, employees }, "Cucina dei Fiori", "#C1643F", "payroll", null,
+    );
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(buffer as unknown as ArrayBuffer);
+    return wb.worksheets[0];
+  };
+  const EN_CERO: PayrollWithExtras = {
+    ...EMPLEADO, employeeName: "Sin turnos", normalHours: 0, specialHours: 0, normalPay: 0, specialPay: 0, rateSegments: [],
+    grossPay: 0, adjustments: [], totalAdjustments: 0, netPay: 0, totalTips: 0, netPayWithTips: 0, bonuses: [], totalBonuses: 0,
+    discounts: [], totalDiscounts: 0, finalPay: 0, totalInformativeReceived: 0,
+  };
+
+  it("[LIM] sin empleados abre bien y no trae valores rotos", async () => {
+    const texto = JSON.stringify((await abrir([])).getSheetValues());
+    expect(texto).not.toMatch(/NaN|undefined|#REF|#VALUE/);
+  });
+
+  it("[LIM] un empleado sin turnos sale con cero", async () => {
+    const hoja = await abrir([EN_CERO]);
+    const fila = hoja.getRows(1, hoja.rowCount)!.find((r) => r.getCell(1).value === "Sin turnos")!;
+    expect(fila.getCell(4).value).toBe(0);
+    expect(fila.getCell(11).value).toBe(0);
+  });
+
+  it("los pesos van sin decimales", async () => {
+    const hoja = await abrir([EMPLEADO]);
+    const fila = hoja.getRows(1, hoja.rowCount)!.find((r) => r.getCell(1).value === "Claudia")!;
+    expect(fila.getCell(11).numFmt).toMatch(/#,##0/);
+    expect(fila.getCell(11).numFmt).not.toMatch(/\.0/);
+  });
+});

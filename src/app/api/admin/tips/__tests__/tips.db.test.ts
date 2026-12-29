@@ -78,7 +78,7 @@ describe("POST /api/admin/tips", () => {
     expect(await prisma.auditLog.count({ where: { action: "CREATE", module: "TIPS" } })).toBe(1);
   });
 
-  it("el porcentaje de propina del empleado pondera sus horas", async () => {
+  it("[CP-05] el porcentaje de propina del empleado pondera sus horas", async () => {
     await horas(a);
     // Luis al 50 %: sus 2 h cuentan como 1 h efectiva frente a las 6 h de Ana.
     await prisma.employee.update({ where: { id: a.luis.id }, data: { tipPercent: 50 } });
@@ -97,7 +97,7 @@ describe("POST /api/admin/tips", () => {
     expect(guardado.distributions.map((d) => d.employeeId)).toEqual([a.ana.id]);
   });
 
-  it("sin horas registradas ese día se guarda el total, sin reparto", async () => {
+  it("[CP-06] sin horas registradas ese día se guarda el total, sin reparto", async () => {
     const { entry } = await (await crear({ date: DIA, totalAmount: 80_000 })).json();
     const guardado = await expectCuadra(entry.id);
     expect(guardado.distributions).toEqual([]);

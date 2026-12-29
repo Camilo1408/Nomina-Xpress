@@ -71,7 +71,7 @@ describe("ejemplo del brief: 10% menaje + 2% cervezas + 1% vinos", () => {
 // ─── La invariante ───────────────────────────────────────────────────────────
 
 describe("invariante total = menaje + reservas + neto", () => {
-  it("se cumple al peso en un barrido amplio de montos y porcentajes", () => {
+  it("[CP-07] se cumple al peso en un barrido amplio de montos y porcentajes", () => {
     const montos = [1, 7, 99, 1_337, 100_000, 333_333, 999_999, 5_000_000, 12_345_678];
     const combos: number[][] = [
       [],
@@ -174,7 +174,7 @@ describe("reparto exacto del neto", () => {
     expect(calc.distributions.reduce((s, d) => s + d.amount, 0)).toBe(90_000);
   });
 
-  it("si todos están en 0 % nadie recibe y el cálculo no falla", () => {
+  it("[CP-06] si todos están en 0 % nadie recibe y el cálculo no falla", () => {
     const calc = calculateTips(100_000, iguales(2).map((e) => ({ ...e, tipPercent: 0 })));
     expect(calc.distributions.map((d) => d.amount)).toEqual([0, 0]);
   });

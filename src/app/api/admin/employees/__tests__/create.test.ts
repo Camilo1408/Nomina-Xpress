@@ -96,7 +96,7 @@ describe("POST /api/admin/employees", () => {
     expect(outsideCreate).not.toHaveBeenCalled();
   });
 
-  it("[RN-21] sin acceso ⇒ solo el empleado", async () => {
+  it("[CP-32][RN-21] sin acceso ⇒ solo el empleado", async () => {
     expect((await post(BASE)).status).toBe(201);
     expect(tx.employee.create).toHaveBeenCalledTimes(1);
     expect(tx.user.create).not.toHaveBeenCalled();
@@ -109,12 +109,22 @@ describe("POST /api/admin/employees", () => {
     expect(transaction).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["sin nombre", {}],
+    ["tarifa que no es número", { ...BASE, hourlyRateNormal: "mucho" }],
+    ["tarifa negativa", { ...BASE, hourlyRateNormal: -1 }],
+    ["tarifa en cero", { ...BASE, hourlyRateSpecial: 0 }],
+  ])("[CP-32][NEG] %s ⇒ 400 y no guarda nada", async (_caso, body) => {
+    expect((await post(body)).status).toBe(400);
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
   it("[CP-49][NEG] cuerpo que no es JSON ⇒ 400", async () => {
     expect((await post("{nombre:")).status).toBe(400);
     expect(transaction).not.toHaveBeenCalled();
   });
 
-  it("[CP-50] sin sesión ⇒ 401; con sesión pero sin employees:create ⇒ 403", async () => {
+  it("[CP-32][CP-50] sin sesión ⇒ 401; con sesión pero sin employees:create ⇒ 403", async () => {
     session = null;
     expect((await post(BASE)).status).toBe(401);
     session = { user: { id: "yo", tenantId: "t1", role: "ADMIN", name: "yo" } };

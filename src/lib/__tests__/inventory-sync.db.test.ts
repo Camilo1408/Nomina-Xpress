@@ -64,7 +64,7 @@ describe("Espejo de categorías", () => {
     expect(await syncInventoryCategories(a.tenantId, "s=1")).toEqual([{ slug: "bar", name: "Bar" }]);
   });
 
-  it("[NEG] con el inventario caído o respondiendo error conserva lo que había", async () => {
+  it("[CP-29][NEG] con el inventario caído o respondiendo error conserva lo que había", async () => {
     await espejo(a, "bar");
     expect((await syncInventoryCategories(a.tenantId, "s=1")).map((c) => c.slug)).toEqual(["bar"]);
     inventario = { "/api/inventory-permissions": { status: 500 }, "/api/categories": { status: 500 } };
@@ -121,7 +121,7 @@ describe("[RN-17] Webhook de categoría nueva", () => {
   };
   beforeEach(() => vi.stubEnv("NOMINA_SYNC_SECRET", SECRETO));
 
-  it("[NEG] sin secreto configurado responde 503; ausente o distinto, 401; y no escribe", async () => {
+  it("[CP-28][NEG] sin secreto configurado responde 503; ausente o distinto, 401; y no escribe", async () => {
     await prisma.tenant.delete({ where: { id: b.tenantId } });
     expect((await enviar(cuerpo())).status).toBe(401);
     expect((await enviar(cuerpo(), "corto")).status).toBe(401);
@@ -131,7 +131,7 @@ describe("[RN-17] Webhook de categoría nueva", () => {
     expect(await prisma.inventoryCategory.count({ where: { slug: "postres" } })).toBe(0);
   });
 
-  it("[NEG] cuerpo inválido 400; con varios restaurantes 409; sin ninguno 404", async () => {
+  it("[CP-28][NEG] cuerpo inválido 400; con varios restaurantes 409; sin ninguno 404", async () => {
     const roto = new Request("http://localhost", { method: "POST", body: "{", headers: { "x-sync-secret": SECRETO } });
     expect((await webhook(roto)).status).toBe(400);
     expect((await enviar(cuerpo({ slug: "Con Espacios", name: "X" }), SECRETO)).status).toBe(400);
@@ -140,7 +140,7 @@ describe("[RN-17] Webhook de categoría nueva", () => {
     expect((await enviar(cuerpo(), SECRETO)).status).toBe(404);
   });
 
-  it("con un solo restaurante la agrega, y repetirlo la reactiva sin duplicarla", async () => {
+  it("[CP-28] con un solo restaurante la agrega, y repetirlo la reactiva sin duplicarla", async () => {
     await prisma.tenant.delete({ where: { id: b.tenantId } });
     expect((await enviar(cuerpo(), SECRETO)).status).toBe(200);
     await prisma.inventoryCategory.updateMany({ data: { active: false } });

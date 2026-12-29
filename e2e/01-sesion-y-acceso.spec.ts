@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 import { LOGIN_ERROR, login, submitLogin, watchPage } from "./helpers";
 
 test.describe("Inicio de sesión", () => {
-  test("sin sesión, cualquier página lleva al inicio de sesión", async ({ page }) => {
+  test("[CP-17] sin sesión, cualquier página lleva al inicio de sesión", async ({ page }) => {
     for (const path of ["/admin/dashboard", "/admin/usuarios", "/portal/report", "/"]) {
       await page.goto(path);
       await expect(page).toHaveURL(/\/login$/);

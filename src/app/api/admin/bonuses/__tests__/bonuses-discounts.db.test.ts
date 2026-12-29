@@ -125,6 +125,8 @@ describe.each(familias)("Rutas de $nombre", ({ list, item, rows, modulo }) => {
 
     it.each([
       ["valor estándar en 0", { amount: 0 }],
+      ["un valor negativo", { amount: -1 }],
+      ["una frecuencia desconocida", { frequency: "DIARIA" }],
       ["valor estándar sin monto", { amount: undefined }],
       ["mensual sin modo de pago", { frequency: "MONTHLY" }],
       ["específico sin empleados", { assignmentType: "SPECIFIC" }],
@@ -132,7 +134,7 @@ describe.each(familias)("Rutas de $nombre", ({ list, item, rows, modulo }) => {
       ["por empleado con un monto en 0", { valueType: "PER_EMPLOYEE", assignments: [{ employeeId: "x", amount: 0 }] }],
       ["nombre de una letra", { name: "A" }],
       ["tipo de asignación desconocido", { assignmentType: "TODOS" }],
-    ])("[NEG] %s responde 400", async (_caso, over) => {
+    ])("[CP-13][NEG] %s responde 400", async (_caso, over) => {
       const res = await crear(estandar(over));
       expect(res.status).toBe(400);
       expect(await rows()).toHaveLength(0);

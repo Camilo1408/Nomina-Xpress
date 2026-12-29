@@ -71,27 +71,27 @@ beforeEach(() => {
 });
 
 describe("[CP-46] tiempos equivalentes (bcrypt siempre)", () => {
-  it("usuario inexistente: compara contra un hash ficticio y responde null", async () => {
+  it("[CP-15] usuario inexistente: compara contra un hash ficticio y responde null", async () => {
     expect(await login("fantasma", "lo-que-sea")).toBeNull();
     expect(compare).toHaveBeenCalledTimes(1);
     expect(compare.mock.calls[0][1]).not.toBe(USER.passwordHash);
     expect(audit).not.toHaveBeenCalled(); // sin tenant al cual asociar el evento
   });
 
-  it("usuario desactivado con la clave correcta: también pasa por bcrypt y no entra", async () => {
+  it("[CP-15] usuario desactivado con la clave correcta: también pasa por bcrypt y no entra", async () => {
     findUnique.mockResolvedValueOnce({ ...USER, active: false });
     expect(await login("admin", "clave-correcta")).toBeNull();
     expect(compare).toHaveBeenCalledTimes(1);
     expect(audit.mock.calls[0][0]).toMatchObject({ action: "LOGIN_FAILED", result: "FAILURE" });
   });
 
-  it("clave errónea: pasa por bcrypt, responde null y se audita", async () => {
+  it("[CP-15] clave errónea: pasa por bcrypt, responde null y se audita", async () => {
     expect(await login("admin", "mala")).toBeNull();
     expect(compare).toHaveBeenCalledTimes(1);
     expect(audit.mock.calls[0][0]).toMatchObject({ action: "LOGIN_FAILED", userId: "u1" });
   });
 
-  it("clave correcta: devuelve el usuario con su sessionVersion y se audita el LOGIN", async () => {
+  it("[CP-14] clave correcta: devuelve el usuario con su sessionVersion y se audita el LOGIN", async () => {
     expect(await login("admin", "clave-correcta")).toMatchObject({
       id: "u1", name: "admin", role: "ADMIN", tenantId: "t1", sessionVersion: 3,
     });

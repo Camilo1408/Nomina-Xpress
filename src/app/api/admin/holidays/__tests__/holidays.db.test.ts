@@ -45,7 +45,7 @@ afterAll(async () => {
 
 // 4 y 5 de noviembre de 2026 y 4 de noviembre de 2025 son días laborables normales.
 describe("POST /api/admin/holidays", () => {
-  it("un festivo que se repite cada año vuelve especiales los turnos de esa fecha en cualquier año", async () => {
+  it("[CP-01] un festivo que se repite cada año vuelve especiales los turnos de esa fecha en cualquier año", async () => {
     await turno(a, "2025-11-04");
     await turno(a, "2026-11-04");
     await turno(a, "2026-11-05");
@@ -61,7 +61,7 @@ describe("POST /api/admin/holidays", () => {
     expect(await prisma.auditLog.count({ where: { action: "CREATE", module: "HOLIDAYS" } })).toBe(1);
   });
 
-  it("un festivo puntual solo afecta ese año", async () => {
+  it("[CP-01] un festivo puntual solo afecta ese año", async () => {
     await turno(a, "2025-11-04");
     await turno(a, "2026-11-04");
     const res = await crear({ name: "Inauguración", month: 11, day: 4, year: 2026 });
@@ -95,7 +95,7 @@ describe("POST /api/admin/holidays", () => {
     expect(await prisma.holiday.count()).toBe(0);
   });
 
-  it("[LIM] el 29 de febrero vale en un año bisiesto y como festivo recurrente", async () => {
+  it("[CP-04][LIM] el 29 de febrero vale en un año bisiesto y como festivo recurrente", async () => {
     expect((await crear({ name: "Bisiesto", month: 2, day: 29, year: 2028 })).status).toBe(201);
     expect((await crear({ name: "Cada bisiesto", month: 2, day: 29 })).status).toBe(201);
   });
@@ -164,7 +164,7 @@ describe("PUT /api/admin/holidays/[id]", () => {
 });
 
 describe("DELETE /api/admin/holidays/[id]", () => {
-  it("al eliminar, los turnos dejan de ser especiales, salvo que el día lo sea por otra razón", async () => {
+  it("[CP-03] al eliminar, los turnos dejan de ser especiales, salvo que el día lo sea por otra razón", async () => {
     await turno(a, "2026-11-04"); // miércoles
     await turno(a, "2026-11-08"); // domingo
     const mie = await (await crear({ name: "Miércoles", month: 11, day: 4, year: 2026 })).json();
