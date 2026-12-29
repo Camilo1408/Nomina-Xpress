@@ -82,6 +82,14 @@ export function getCurrentBiweeklyPeriod(): { from: string; to: string } {
   return getBiweeklyPeriodForDate(year, month, day);
 }
 
+/** "2026-08-16".."2026-08-31" → "16 al 31/08/2026"; si cruza de mes, ambas fechas completas. */
+export function formatPeriod(start: string, end: string): string {
+  const [sy, sm, sd] = start.split("-");
+  const [ey, em, ed] = end.split("-");
+  if (sy === ey && sm === em) return `${sd} al ${ed}/${em}/${ey}`;
+  return `${sd}/${sm}/${sy} al ${ed}/${em}/${ey}`;
+}
+
 export function formatDate(date: Date | string): string {
   let d: Date;
   if (typeof date === "string") {

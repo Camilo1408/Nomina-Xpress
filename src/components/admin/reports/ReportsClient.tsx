@@ -4,12 +4,14 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatCurrency, formatHours, getCurrentBiweeklyPeriod } from "@/lib/utils";
-import { FileDown, FileSpreadsheet, Plus, Pencil, Trash2 } from "lucide-react";
+import { FileDown, FileSpreadsheet, Plus } from "lucide-react";
 import { toast } from "sonner";
 import type { PayrollResult } from "@/lib/payroll";
 import type { BonusApplied } from "@/lib/bonuses";
 import type { DiscountApplied } from "@/lib/discounts";
 import { AdjustmentModal } from "./AdjustmentModal";
+import { PayLines } from "./PayLines";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 
 type PayrollWithTips = PayrollResult & {
@@ -58,6 +60,7 @@ export function ReportsClient({ employees, canExportPdf, canExportExcel, canAddA
     periodStart: string; periodEnd: string;
     employeeId: string; name: string;
   } | null>(null);
+  const [deletingAdjustment, setDeletingAdjustment] = useState<{ id: string; description: string; amount: number; name: string } | null>(null);
   // Período con el que se cargó el reporte en pantalla (no el de los inputs, que
   // el usuario puede haber cambiado sin volver a calcular).
   const [loadedPeriod, setLoadedPeriod] = useState<{ from: string; to: string } | null>(null);
@@ -175,145 +178,85 @@ export function ReportsClient({ employees, canExportPdf, canExportExcel, canAddA
 
           {/* Results table */}
           <div className="bg-white rounded-lg border border-[#E0D5CA] shadow-[0_1px_3px_rgba(44,31,21,0.08)] overflow-x-auto">
-            <table className="w-full min-w-[860px] text-sm">
+            <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-[#E0D5CA] bg-[#C1643F]/8">
                   <th className="text-left px-4 py-3 font-semibold text-[#2C1F15]">Personal</th>
-                  <th className="text-right px-4 py-3 font-semibold text-[#2C1F15]">H. Normal</th>
-                  <th className="text-right px-4 py-3 font-semibold text-[#2C1F15]">H. Especial</th>
-                  <th className="text-right px-4 py-3 font-semibold text-[#2C1F15]">Bruto</th>
-                  <th className="text-right px-4 py-3 font-semibold text-[#2C1F15]">Ajustes</th>
-                  <th className="text-right px-4 py-3 font-semibold text-[#2C1F15]" title="Bruto + Ajustes">
+                  <th className="text-right px-1.5 py-3 font-semibold whitespace-nowrap text-[#2C1F15]" title="Horas normales">H. Normal</th>
+                  <th className="text-right px-1.5 py-3 font-semibold whitespace-nowrap text-[#2C1F15]" title="Horas especiales">H. Especial</th>
+                  <th className="text-right px-1.5 py-3 font-semibold whitespace-nowrap text-[#2C1F15]">Bruto</th>
+                  <th className="text-right px-1.5 py-3 font-semibold whitespace-nowrap text-[#2C1F15]">Ajustes</th>
+                  <th className="text-right px-1.5 py-3 font-semibold whitespace-nowrap text-[#2C1F15]" title="Bruto + Ajustes">
                     Neto
                     <span className="block text-[10px] font-normal text-[#7A6358] whitespace-nowrap">bruto + ajustes</span>
                   </th>
-                  <th className="text-right px-4 py-3 font-semibold text-[#6B8E6B]">Bonos</th>
-                  <th className="text-right px-4 py-3 font-semibold text-[#B94040]">Descuentos</th>
-                  <th className="text-right px-4 py-3 font-semibold text-[#6B8E6B]" title="Neto + Bonos − Descuentos (las propinas no se suman)">
+                  <th className="text-right px-1.5 py-3 font-semibold whitespace-nowrap text-[#6B8E6B]">Bonos</th>
+                  <th className="text-right px-1.5 py-3 font-semibold whitespace-nowrap text-[#B94040]">Descuentos</th>
+                  <th className="text-right px-1.5 py-3 font-semibold whitespace-nowrap text-[#6B8E6B]" title="Neto + Bonos − Descuentos (las propinas no se suman)">
                     Total final
                     <span className="block text-[10px] font-normal text-[#7A6358] whitespace-nowrap">neto + bonos − desc.</span>
                   </th>
-                  <th className="text-right px-4 py-3 font-semibold text-[#C1643F]" title="Informativo: no se suma al total final">
+                  <th className="text-right pl-1.5 pr-4 py-3 font-semibold whitespace-nowrap text-[#C1643F]" title="Informativo: no se suma al total final">
                     Propinas
                     <span className="block text-[10px] font-normal text-[#7A6358] whitespace-nowrap">no suman al total</span>
                   </th>
-                  {canAddAdjustment && <th className="text-right px-4 py-3 font-semibold text-[#2C1F15]">Acción</th>}
                 </tr>
               </thead>
               <tbody>
                 {results.map((emp, i) => (
-                  <tr key={emp.employeeId} className={`border-b border-[#F2EDE6] last:border-0 ${i % 2 === 1 ? "bg-[#F2EDE6]/50" : ""}`}>
+                  <tr key={emp.employeeId} className={`align-top border-b border-[#F2EDE6] last:border-0 ${i % 2 === 1 ? "bg-[#F2EDE6]/50" : ""}`}>
                     <td className="px-4 py-3">
-                      <p className="font-medium text-[#2C1F15]">{emp.employeeName}</p>
-                      {emp.adjustments.length > 0 && (
-                        <div className="mt-1 space-y-0.5">
-                          {emp.adjustments.map((adj) => (
-                            <div key={adj.id} className="flex items-center gap-1 group">
-                              <span className={`text-xs ${adj.type === "BONUS" ? "text-[#6B8E6B]" : "text-[#B94040]"}`}>
-                                {adj.type === "BONUS" ? "+" : "-"}{formatCurrency(adj.amount)}
-                              </span>
-                              <span className="text-xs text-[#7A6358]">— {adj.description}</span>
-                              {loadedPeriod && (adj.periodStart !== loadedPeriod.from || adj.periodEnd !== loadedPeriod.to) && (
-                                <span
-                                  className="text-[10px] px-1.5 py-0.5 rounded bg-[#C1643F]/10 text-[#A8522F] font-mono"
-                                  title="El período de este ajuste no coincide con el rango consultado"
-                                >
-                                  {adj.periodStart} → {adj.periodEnd}
-                                </span>
-                              )}
-                              {canEditAdjustment && (
-                                <button
-                                  onClick={() => setEditingAdjustment({ ...adj, type: adj.type as "DISCOUNT" | "BONUS", employeeId: emp.employeeId, name: emp.employeeName })}
-                                  className="ml-1 opacity-0 group-hover:opacity-100 text-[#7A6358] hover:text-[#C1643F] transition-all"
-                                  title="Editar ajuste"
-                                >
-                                  <Pencil className="w-3 h-3" />
-                                </button>
-                              )}
-                              {canDeleteAdjustment && (
-                                <button
-                                  onClick={() => deleteAdjustment(adj.id)}
-                                  className="opacity-0 group-hover:opacity-100 text-[#7A6358] hover:text-[#B94040] transition-all"
-                                  title="Eliminar ajuste"
-                                >
-                                  <Trash2 className="w-3 h-3" />
-                                </button>
-                              )}
-                            </div>
-                          ))}
+                      <div className="w-68">
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="font-medium text-[#2C1F15] break-words min-w-0">{emp.employeeName}</p>
+                          {canAddAdjustment && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setAdjustmentTarget({ employeeId: emp.employeeId, name: emp.employeeName })}
+                              aria-label={`Agregar ajuste a ${emp.employeeName}`}
+                              className="-my-1 h-7 shrink-0 gap-1 px-2 text-xs text-[#7A6358] hover:text-[#C1643F]"
+                            >
+                              <Plus className="w-3 h-3" /> Ajuste
+                            </Button>
+                          )}
                         </div>
-                      )}
-                      {emp.bonuses.length > 0 && (
-                        <div className="mt-1 space-y-0.5">
-                          {emp.bonuses.map((b, i) => (
-                            <div key={`${b.bonusId}-${i}`} className="flex items-center gap-1 flex-wrap">
-                              <span className="text-xs text-[#6B8E6B] font-medium">
-                                +{formatCurrency(b.appliedAmount)}
-                              </span>
-                              <span className="text-xs text-[#7A6358]">
-                                — Bono: {b.name}
-                                {b.periodsCount > 1 && ` (×${b.periodsCount} quincenas)`}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                      {emp.discounts.length > 0 && (
-                        <div className="mt-1 space-y-0.5">
-                          {emp.discounts.map((d, i) => (
-                            <div key={`${d.discountId}-${i}`} className="flex items-center gap-1 flex-wrap">
-                              <span className="text-xs text-[#B94040] font-medium">
-                                −{formatCurrency(d.appliedAmount)}
-                              </span>
-                              <span className="text-xs text-[#7A6358]">
-                                — Descuento: {d.name}
-                                {d.periodsCount > 1 && ` (×${d.periodsCount} quincenas)`}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
+                        <PayLines
+                          emp={emp}
+                          period={loadedPeriod}
+                          onEdit={canEditAdjustment ? (adj) => setEditingAdjustment({ ...adj, type: adj.type as "DISCOUNT" | "BONUS", employeeId: emp.employeeId, name: emp.employeeName }) : undefined}
+                          onDelete={canDeleteAdjustment ? (adj) => setDeletingAdjustment({ id: adj.id, description: adj.description, amount: adj.amount, name: emp.employeeName }) : undefined}
+                        />
+                      </div>
                     </td>
-                    <td className="px-4 py-3 text-right font-mono text-[#2C1F15]">{formatHours(emp.normalHours)}</td>
-                    <td className="px-4 py-3 text-right font-mono">
+                    <td className="px-1.5 py-3 text-right text-[13px] font-mono whitespace-nowrap text-[#2C1F15]">{formatHours(emp.normalHours)}</td>
+                    <td className="px-1.5 py-3 text-right text-[13px] font-mono whitespace-nowrap">
                       {emp.specialHours > 0 ? (
                         <span className="text-[#C1643F]">{formatHours(emp.specialHours)}</span>
                       ) : <span className="text-[#7A6358]">—</span>}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono text-[#2C1F15]">{formatCurrency(emp.grossPay)}</td>
-                    <td className="px-4 py-3 text-right font-mono">
+                    <td className="px-1.5 py-3 text-right text-[13px] font-mono whitespace-nowrap text-[#2C1F15]">{formatCurrency(emp.grossPay)}</td>
+                    <td className="px-1.5 py-3 text-right text-[13px] font-mono whitespace-nowrap">
                       <span className={emp.totalAdjustments >= 0 ? "text-[#6B8E6B]" : "text-[#B94040]"}>
                         {emp.totalAdjustments >= 0 ? "+" : ""}{formatCurrency(emp.totalAdjustments)}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-right font-mono font-bold text-[#6B8E6B]">{formatCurrency(emp.netPay)}</td>
-                    <td className="px-4 py-3 text-right font-mono text-[#6B8E6B]">
+                    <td className="px-1.5 py-3 text-right text-[13px] font-mono whitespace-nowrap font-bold text-[#6B8E6B]">{formatCurrency(emp.netPay)}</td>
+                    <td className="px-1.5 py-3 text-right text-[13px] font-mono whitespace-nowrap text-[#6B8E6B]">
                       {emp.totalBonuses > 0 ? formatCurrency(emp.totalBonuses) : <span className="text-[#7A6358]">—</span>}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono text-[#B94040]">
+                    <td className="px-1.5 py-3 text-right text-[13px] font-mono whitespace-nowrap text-[#B94040]">
                       {emp.totalDiscounts > 0 ? `−${formatCurrency(emp.totalDiscounts)}` : <span className="text-[#7A6358]">—</span>}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono font-bold text-[#6B8E6B]">{formatCurrency(emp.finalPay)}</td>
-                    <td className="px-4 py-3 text-right font-mono text-[#C1643F]">
+                    <td className="px-1.5 py-3 text-right text-[13px] font-mono whitespace-nowrap font-bold text-[#6B8E6B]">{formatCurrency(emp.finalPay)}</td>
+                    <td className="pl-1.5 pr-4 py-3 text-right text-[13px] font-mono whitespace-nowrap text-[#C1643F]">
                       {emp.totalTips > 0 ? formatCurrency(emp.totalTips) : <span className="text-[#7A6358]">—</span>}
                     </td>
-                    {canAddAdjustment && (
-                    <td className="px-4 py-3 text-right">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setAdjustmentTarget({ employeeId: emp.employeeId, name: emp.employeeName })}
-                        className="text-[#7A6358] hover:text-[#C1643F] h-8 gap-1"
-                      >
-                        <Plus className="w-3 h-3" /> Ajuste
-                      </Button>
-                    </td>
-                    )}
                   </tr>
                 ))}
                 {results.length === 0 && (
                   <tr>
-                    <td colSpan={canAddAdjustment ? 11 : 10} className="px-4 py-12 text-center text-[#7A6358]">
+                    <td colSpan={10} className="px-4 py-12 text-center text-[#7A6358]">
                       No hay datos para este período.
                     </td>
                   </tr>
@@ -334,6 +277,18 @@ export function ReportsClient({ employees, canExportPdf, canExportExcel, canAddA
           onSaved={() => { setAdjustmentTarget(null); fetchReport(); }}
         />
       )}
+
+      <ConfirmDialog
+        open={!!deletingAdjustment}
+        onCancel={() => setDeletingAdjustment(null)}
+        title="Eliminar ajuste"
+        description={deletingAdjustment ? `Se eliminará «${deletingAdjustment.description}» de ${deletingAdjustment.name} (${formatCurrency(deletingAdjustment.amount)}) y cambiará su pago. Esta acción no se puede deshacer.` : ""}
+        confirmLabel="Eliminar"
+        onConfirm={async () => {
+          if (deletingAdjustment) await deleteAdjustment(deletingAdjustment.id);
+          setDeletingAdjustment(null);
+        }}
+      />
 
       {editingAdjustment && (
         <AdjustmentModal

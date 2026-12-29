@@ -383,11 +383,14 @@ de préstamo) y los **ajustes de pago** (sección 10) para casos puntuales de un
 
 **Pasos:**
 1. Genera el **Reporte de Nómina** del período (sección 11).
-2. En la fila del empleado, pulsa **+ Ajuste** (columna **Acción**).
+2. Junto al nombre del empleado, pulsa **+ Ajuste**.
 3. Elige el tipo **Bono** (suma) o **Descuento** (resta), escribe el **monto (COP)** y la
    **descripción**.
 4. **Guardar ajuste**. Si el empleado ya tenía un ajuste en ese período, el modal aparece
    como **Editar ajuste** y el botón como **Actualizar ajuste**.
+5. Los ajustes, bonos y descuentos de cada persona salen en un recuadro bajo su nombre. Si son
+   muchos, **Ver los … restantes** abre la lista completa. El **lápiz** corrige un ajuste y la
+   **papelera** lo elimina, después de confirmar.
 
 **Datos requeridos:** empleado, período, tipo, monto y descripción.
 **Resultado esperado:** el ajuste se refleja en el total del empleado en ese período. Un

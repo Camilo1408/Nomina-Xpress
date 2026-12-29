@@ -2,6 +2,7 @@
 // pantalla de Propinas y los reportes PDF/Excel usen exactamente los mismos números.
 
 import { z } from "zod";
+import { formatPeriod } from "@/lib/utils";
 import {
   CONTEST_BONUS_STATUS_LABELS,
   CONTEST_PAYMENT_STATUS_LABELS,
@@ -194,14 +195,6 @@ const ITEM_OUTCOME_REPORT_LABELS: Record<ContestItemOutcome, string> = {
   DESIERTO: "Desierto — devuelto al reparto",
 };
 
-/** "2026-08-16".."2026-08-31" → "16 al 31/08/2026"; si cruza de mes, ambas fechas completas. */
-function formatPeriodLabel(start: string, end: string): string {
-  const [sy, sm, sd] = start.split("-");
-  const [ey, em, ed] = end.split("-");
-  if (sy === ey && sm === em) return `${sd} al ${ed}/${em}/${ey}`;
-  return `${sd}/${sm}/${sy} al ${ed}/${em}/${ey}`;
-}
-
 function aggregateContest(c: ContestInput): TipsContest {
   const items: TipsContestItem[] = c.items.map((i) => ({
     name: i.name,
@@ -226,7 +219,7 @@ function aggregateContest(c: ContestInput): TipsContest {
           .map((p) => ({
             periodStart: p.periodStart,
             periodEnd: p.periodEnd,
-            periodLabel: formatPeriodLabel(p.periodStart, p.periodEnd),
+            periodLabel: formatPeriod(p.periodStart, p.periodEnd),
             amount: p.amount,
             statusLabel: CONTEST_PAYMENT_STATUS_LABELS[p.status as ContestPaymentStatus] ?? p.status,
           })),
