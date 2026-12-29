@@ -182,21 +182,21 @@ export function ReportsClient({ employees, canExportPdf, canExportExcel, canAddA
               <thead>
                 <tr className="border-b border-[#E0D5CA] bg-[#C1643F]/8">
                   <th className="text-left px-4 py-3 font-semibold text-[#2C1F15]">Personal</th>
-                  <th className="text-right px-2 py-3 font-semibold whitespace-nowrap text-[#2C1F15]" title="Horas normales">H. Normal</th>
-                  <th className="text-right px-2 py-3 font-semibold whitespace-nowrap text-[#2C1F15]" title="Horas especiales">H. Especial</th>
-                  <th className="text-right px-2 py-3 font-semibold whitespace-nowrap text-[#2C1F15]">Bruto</th>
-                  <th className="text-right px-2 py-3 font-semibold whitespace-nowrap text-[#2C1F15]">Ajustes</th>
-                  <th className="text-right px-2 py-3 font-semibold whitespace-nowrap text-[#2C1F15]" title="Bruto + Ajustes">
+                  <th className="text-right px-1.5 py-3 font-semibold whitespace-nowrap text-[#2C1F15]" title="Horas normales">H. Normal</th>
+                  <th className="text-right px-1.5 py-3 font-semibold whitespace-nowrap text-[#2C1F15]" title="Horas especiales">H. Especial</th>
+                  <th className="text-right px-1.5 py-3 font-semibold whitespace-nowrap text-[#2C1F15]">Bruto</th>
+                  <th className="text-right px-1.5 py-3 font-semibold whitespace-nowrap text-[#2C1F15]">Ajustes</th>
+                  <th className="text-right px-1.5 py-3 font-semibold whitespace-nowrap text-[#2C1F15]" title="Bruto + Ajustes">
                     Neto
                     <span className="block text-[10px] font-normal text-[#7A6358] whitespace-nowrap">bruto + ajustes</span>
                   </th>
-                  <th className="text-right px-2 py-3 font-semibold whitespace-nowrap text-[#6B8E6B]">Bonos</th>
-                  <th className="text-right px-2 py-3 font-semibold whitespace-nowrap text-[#B94040]">Descuentos</th>
-                  <th className="text-right px-2 py-3 font-semibold whitespace-nowrap text-[#6B8E6B]" title="Neto + Bonos − Descuentos (las propinas no se suman)">
+                  <th className="text-right px-1.5 py-3 font-semibold whitespace-nowrap text-[#6B8E6B]">Bonos</th>
+                  <th className="text-right px-1.5 py-3 font-semibold whitespace-nowrap text-[#B94040]">Descuentos</th>
+                  <th className="text-right px-1.5 py-3 font-semibold whitespace-nowrap text-[#6B8E6B]" title="Neto + Bonos − Descuentos (las propinas no se suman)">
                     Total final
                     <span className="block text-[10px] font-normal text-[#7A6358] whitespace-nowrap">neto + bonos − desc.</span>
                   </th>
-                  <th className="text-right pl-2 pr-4 py-3 font-semibold whitespace-nowrap text-[#C1643F]" title="Informativo: no se suma al total final">
+                  <th className="text-right pl-1.5 pr-4 py-3 font-semibold whitespace-nowrap text-[#C1643F]" title="Informativo: no se suma al total final">
                     Propinas
                     <span className="block text-[10px] font-normal text-[#7A6358] whitespace-nowrap">no suman al total</span>
                   </th>
@@ -229,27 +229,27 @@ export function ReportsClient({ employees, canExportPdf, canExportExcel, canAddA
                         />
                       </div>
                     </td>
-                    <td className="px-2 py-3 text-right text-[13px] font-mono whitespace-nowrap text-[#2C1F15]">{formatHours(emp.normalHours)}</td>
-                    <td className="px-2 py-3 text-right text-[13px] font-mono whitespace-nowrap">
+                    <td className="px-1.5 py-3 text-right text-[13px] font-mono whitespace-nowrap text-[#2C1F15]">{formatHours(emp.normalHours)}</td>
+                    <td className="px-1.5 py-3 text-right text-[13px] font-mono whitespace-nowrap">
                       {emp.specialHours > 0 ? (
                         <span className="text-[#C1643F]">{formatHours(emp.specialHours)}</span>
                       ) : <span className="text-[#7A6358]">—</span>}
                     </td>
-                    <td className="px-2 py-3 text-right text-[13px] font-mono whitespace-nowrap text-[#2C1F15]">{formatCurrency(emp.grossPay)}</td>
-                    <td className="px-2 py-3 text-right text-[13px] font-mono whitespace-nowrap">
+                    <td className="px-1.5 py-3 text-right text-[13px] font-mono whitespace-nowrap text-[#2C1F15]">{formatCurrency(emp.grossPay)}</td>
+                    <td className="px-1.5 py-3 text-right text-[13px] font-mono whitespace-nowrap">
                       <span className={emp.totalAdjustments >= 0 ? "text-[#6B8E6B]" : "text-[#B94040]"}>
                         {emp.totalAdjustments >= 0 ? "+" : ""}{formatCurrency(emp.totalAdjustments)}
                       </span>
                     </td>
-                    <td className="px-2 py-3 text-right text-[13px] font-mono whitespace-nowrap font-bold text-[#6B8E6B]">{formatCurrency(emp.netPay)}</td>
-                    <td className="px-2 py-3 text-right text-[13px] font-mono whitespace-nowrap text-[#6B8E6B]">
+                    <td className="px-1.5 py-3 text-right text-[13px] font-mono whitespace-nowrap font-bold text-[#6B8E6B]">{formatCurrency(emp.netPay)}</td>
+                    <td className="px-1.5 py-3 text-right text-[13px] font-mono whitespace-nowrap text-[#6B8E6B]">
                       {emp.totalBonuses > 0 ? formatCurrency(emp.totalBonuses) : <span className="text-[#7A6358]">—</span>}
                     </td>
-                    <td className="px-2 py-3 text-right text-[13px] font-mono whitespace-nowrap text-[#B94040]">
+                    <td className="px-1.5 py-3 text-right text-[13px] font-mono whitespace-nowrap text-[#B94040]">
                       {emp.totalDiscounts > 0 ? `−${formatCurrency(emp.totalDiscounts)}` : <span className="text-[#7A6358]">—</span>}
                     </td>
-                    <td className="px-2 py-3 text-right text-[13px] font-mono whitespace-nowrap font-bold text-[#6B8E6B]">{formatCurrency(emp.finalPay)}</td>
-                    <td className="pl-2 pr-4 py-3 text-right text-[13px] font-mono whitespace-nowrap text-[#C1643F]">
+                    <td className="px-1.5 py-3 text-right text-[13px] font-mono whitespace-nowrap font-bold text-[#6B8E6B]">{formatCurrency(emp.finalPay)}</td>
+                    <td className="pl-1.5 pr-4 py-3 text-right text-[13px] font-mono whitespace-nowrap text-[#C1643F]">
                       {emp.totalTips > 0 ? formatCurrency(emp.totalTips) : <span className="text-[#7A6358]">—</span>}
                     </td>
                   </tr>

@@ -81,9 +81,14 @@ test("con un período largo la lista se resume y los totales quedan a la altura 
     const r = document.createRange(); r.selectNodeContents(td); return r.getBoundingClientRect().height;
   });
   expect(alto).toBeLessThan(26);
-  // En un escritorio ancho la tabla entra completa, sin desplazarla.
-  const sobra = await page.getByRole("table").evaluate((t) => t.parentElement!.scrollWidth - t.parentElement!.clientWidth);
-  expect(sobra).toBeLessThanOrEqual(0);
+  // En un escritorio ancho la tabla entra completa, con holgura: el ancho del texto cambia con cada equipo.
+  const holgura = await page.getByRole("table").evaluate((t) => {
+    t.style.width = "min-content";
+    const libre = t.parentElement!.clientWidth - t.getBoundingClientRect().width;
+    t.style.width = "";
+    return libre;
+  });
+  expect(holgura).toBeGreaterThanOrEqual(24);
   await page.screenshot({ path: info.outputPath("abierta.png"), fullPage: true });
   await fila.getByRole("button", { name: "Ver menos" }).click();
   await expect(lista.getByRole("listitem")).toHaveCount(3);
