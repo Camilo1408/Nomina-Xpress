@@ -29,6 +29,7 @@ export const PERMISSIONS = {
   TIME_ENTRIES_CREATE:      "time_entries:create",
   TIME_ENTRIES_EDIT:        "time_entries:edit",
   TIME_ENTRIES_DELETE:      "time_entries:delete",
+  TIME_ENTRIES_EXPORT:      "time_entries:export",
 
   // ── Horarios ──────────────────────────────────────────────────────────────
   SCHEDULES_VIEW:           "schedules:view",
@@ -207,6 +208,7 @@ export const BASE_ROLE_PERMISSIONS: Record<string, PermissionKey[]> = {
     PERMISSIONS.TIME_ENTRIES_CREATE,
     PERMISSIONS.TIME_ENTRIES_EDIT,
     PERMISSIONS.TIME_ENTRIES_DELETE,
+    PERMISSIONS.TIME_ENTRIES_EXPORT,
     PERMISSIONS.SCHEDULES_VIEW,
     PERMISSIONS.TIPS_VIEW,
     PERMISSIONS.TIPS_CREATE,
@@ -245,6 +247,7 @@ export const BASE_ROLE_PERMISSIONS: Record<string, PermissionKey[]> = {
     PERMISSIONS.TIME_ENTRIES_CREATE,
     PERMISSIONS.TIME_ENTRIES_EDIT,
     PERMISSIONS.TIME_ENTRIES_DELETE,
+    PERMISSIONS.TIME_ENTRIES_EXPORT,
     PERMISSIONS.SCHEDULES_VIEW,
     PERMISSIONS.SCHEDULES_CREATE,
     PERMISSIONS.SCHEDULES_EDIT,
@@ -356,6 +359,7 @@ export const PERMISSION_GROUPS: Array<{
       PERMISSIONS.TIME_ENTRIES_CREATE,
       PERMISSIONS.TIME_ENTRIES_EDIT,
       PERMISSIONS.TIME_ENTRIES_DELETE,
+      PERMISSIONS.TIME_ENTRIES_EXPORT,
     ],
   },
   {
@@ -503,6 +507,7 @@ export const PERMISSION_LABELS: Record<string, string> = {
   "time_entries:create":      "Registrar horas",
   "time_entries:edit":        "Editar registros de horas",
   "time_entries:delete":      "Eliminar registros de horas",
+  "time_entries:export":      "Descargar reporte de horas (PDF y Excel)",
   "schedules:view":           "Ver horarios",
   "schedules:create":         "Crear horarios",
   "schedules:edit":           "Editar horarios",
