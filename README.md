@@ -1,44 +1,87 @@
-# Restaurant Nómina Xpress
+# Nómina Xpress
 
-Sistema web de gestión de nómina para restaurantes, **desplegado de forma
-independiente para cada cliente**: cada cliente tiene su propio despliegue y su
-**propia base de datos** (un único restaurante por base). El
-administrador registra las horas de los empleados y el sistema calcula salarios con
-**tarifas diferenciadas para domingos y festivos colombianos**, gestiona propinas,
-bonos y descuentos, y genera **reportes PDF/Excel** quincenales y mensuales.
+[![CI](https://github.com/Camilo1408/Nomina-Xpress/actions/workflows/ci.yml/badge.svg)](https://github.com/Camilo1408/Nomina-Xpress/actions/workflows/ci.yml)
+[![Licencia: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/licencia-PolyForm%20Noncommercial%201.0.0-blue)](LICENSE.md)
 
-## Índice de documentación
+Sistema web de nómina para restaurantes en Colombia. El administrador registra las horas y el
+sistema calcula cuánto se le paga a cada persona en la quincena o el mes, con una tarifa distinta
+para domingos y festivos.
 
-| Documento | Para quién | Contenido |
+**[Abrir la demo](https://nomina-xpress.vercel.app)** ·
+[Manual de usuario](docs/manual/MANUAL_DE_USUARIO.md) ·
+[Documentación técnica](docs/tecnica/DOCUMENTACION_COMPLETA_DEL_PROYECTO.md) ·
+[Licencia](#licencia)
+
+![Reporte de nómina con horas, bonos, descuentos, total y propinas por persona](docs/manual/img/12-reporte-nomina.png)
+
+## Demostración
+
+La [demo en línea](https://nomina-xpress.vercel.app) pide usuario y contraseña. Para probar el
+sistema completo por tu cuenta, [instálalo en local](#instalación-local): la semilla de
+demostración crea usuarios de cada rol y datos de ejemplo.
+
+| Registro de horas | Propinas |
+|---|---|
+| ![Lista de turnos con entrada, salida, horas y tipo de tarifa](docs/manual/img/06-horas-lista.png) | ![Reparto diario de propinas según las horas de cada persona](docs/manual/img/10-propinas.png) |
+| **Horarios** | **Portal del empleado** |
+| ![Horario publicado con los turnos de cada persona](docs/manual/img/09-horario-detalle.png) | ![Horario visto por el empleado en su portal](docs/manual/img/24-portal-mi-horario.png) |
+
+## Qué hace
+
+- **Personal:** datos y tarifas de cada empleado. Un cambio de tarifa rige desde la fecha que se indique.
+- **Registro de horas:** hasta dos turnos por día, incluidos los que terminan después de medianoche (máximo a las 2:00 a. m.).
+- **Domingos y festivos:** el sistema reconoce los festivos nacionales y permite agregar los locales.
+- **Propinas:** descuenta el 10 % de menaje y reparte el resto según las horas y el porcentaje de cada persona.
+- **Concursos:** reservan una parte de las propinas para premiar resultados.
+- **Bonos, descuentos y ajustes:** fijos por quincena o mes, o puntuales para un período.
+- **Reportes:** nómina y turnos por período, en pantalla, PDF y Excel.
+- **Horarios:** turnos semanales que el empleado ve cuando se publican.
+- **Portal del empleado:** cada persona consulta su quincena y su horario, con notificaciones opcionales.
+- **Usuarios y auditoría:** roles base, roles personalizados, permisos por persona y registro de las acciones sensibles.
+
+### Qué no calcula
+
+El pago sale de las horas por la tarifa de cada empleado, más bonos, descuentos y ajustes. No
+calcula recargo nocturno, horas extra, prestaciones sociales ni seguridad social, y no emite
+documentos electrónicos. Las propinas se informan aparte y no se suman al total.
+
+## Modos de uso
+
+| Quién | Dónde entra | Qué hace |
 |---|---|---|
-| **README.md** (este) | Todos | Resumen + arranque rápido. |
-| [DOCUMENTACION_COMPLETA_DEL_PROYECTO.md](docs/tecnica/DOCUMENTACION_COMPLETA_DEL_PROYECTO.md) | Desarrolladores / mantenedores | Arquitectura, base de datos, módulos, reglas de negocio, seguridad, despliegue, mantenimiento. |
-| [MANUAL_DE_USUARIO.md](docs/manual/MANUAL_DE_USUARIO.md) | Cliente final | Cómo usar cada funcionalidad, paso a paso, por rol. |
-| [DESPLIEGUES.md](docs/operacion/DESPLIEGUES.md) | DevOps | Código base único + despliegues por env vars, runbook de promoción, alta de clientes. |
-| [BACKUP.md](docs/operacion/BACKUP.md) | DevOps | Backups cifrados de Turso (GitHub Actions) y restauración. |
-| [INTEGRACION_INVENTARIO.md](docs/tecnica/INTEGRACION_INVENTARIO.md) | Desarrolladores | Contrato de permisos con el módulo externo de inventario. |
-| [docs/releases/](docs/releases/) | DevOps | Pasos de despliegue y migración de cada entrega (`RELEASE-*.md`). |
-| [CLAUDE.md](CLAUDE.md) | Desarrolladores / agentes IA | Reglas de arquitectura y convenciones del proyecto. |
-| `docs/manual/img/` | — | Capturas del manual. **Generadas** con `npm run docs:screenshots`; no editar a mano. |
-| `docs/superpowers/` | Referencia histórica | Planes y specs de implementación (fechados). |
+| Propietario y administradores | Área de administración (`/admin`) | Registran horas y propinas, arman horarios y generan la nómina, según sus permisos |
+| Empleados | Portal (`/portal`) | Consultan su quincena y su horario, y cambian su contraseña |
 
-Los `.pdf` de ambos documentos se versionan como entregable para el cliente, pero el
-**Markdown es la fuente de verdad**: tras editar un `.md`, regenera los PDF con
-`npm run docs:pdf` antes de commitear (ver §23 del manual / §23 de la documentación
-técnica).
+Cada restaurante tiene su propio despliegue y su propia base de datos. El código es el mismo para
+todos y las diferencias se configuran con variables de entorno.
 
-## Stack
+Se puede usar solo o junto con [Inventory Xpress](https://github.com/Camilo1408/Inventory-Xpress),
+el sistema de inventario. Con la integración activa, la misma cuenta entra a los dos y los permisos
+de inventario se administran desde Nómina. Viene apagada; se configura según
+[INTEGRACION_INVENTARIO.md](docs/tecnica/INTEGRACION_INVENTARIO.md).
 
-Next.js 16 (App Router) · TypeScript strict · Tailwind CSS v4 · shadcn/ui ·
-Prisma 7 (adapter **libSQL**) · SQLite local / **Turso** en producción ·
-NextAuth v5 (Credentials) · @react-pdf/renderer · exceljs · date-holidays · Vitest.
+## Tecnologías
 
-## Arranque rápido (local)
+| Área | Herramientas |
+|---|---|
+| Aplicación | Next.js 16 (App Router), React 19, TypeScript estricto |
+| Interfaz | Tailwind CSS v4, shadcn/ui |
+| Datos | Prisma 7, SQLite en local y Turso (libSQL) en producción |
+| Sesión y validación | NextAuth v5, bcrypt, Zod, React Hook Form |
+| Reportes | @react-pdf/renderer y ExcelJS |
+| Festivos | date-holidays |
+| Logos y notificaciones | Cloudinary y Web Push |
+| Pruebas | Vitest, fast-check, Playwright, Stryker |
+| Despliegue | Vercel y GitHub Actions |
 
-Requisitos: **Node.js 20+** y npm.
+## Instalación local
+
+Necesitas Node.js 20 o superior y npm.
 
 ```bash
-# 1. Instalar dependencias
+# 1. Descargar e instalar dependencias
+git clone https://github.com/Camilo1408/Nomina-Xpress.git
+cd Nomina-Xpress
 npm install
 
 # 2. Configurar variables de entorno
@@ -53,7 +96,7 @@ npx prisma generate
 npx prisma db push          # crea/actualiza el schema en ./dev.db
 
 # 4. Sembrar datos de prueba (elige uno)
-npx tsx prisma/seed-local.ts   # demo completa: 5 usuarios + datos en todas las tablas
+npx tsx prisma/seed-local.ts   # demo completa: 5 usuarios y datos de ejemplo
 #   o el seed mínimo:
 npm run db:seed                # 1 admin + 2 empleados
 
@@ -61,39 +104,63 @@ npm run db:seed                # 1 admin + 2 empleados
 npm run dev                    # http://localhost:3000
 ```
 
-### Credenciales de prueba (seed local `prisma/seed-local.ts`)
+### Usuarios de prueba
 
-> El inicio de sesión es **por nombre de usuario** (no por email).
+Los crea `prisma/seed-local.ts` y son solo para la instalación local. Se entra con el nombre de
+usuario, no con el correo.
 
 | Usuario | Contraseña | Rol |
 |---|---|---|
 | `proprietario` | `proprietario123` | PROPRIETARY (acceso total) |
 | `superadmin` | `superadmin123` | SUPERADMIN |
 | `admin` | `admin123` | ADMIN |
-| `empleado` | `empleado123` | EMPLEADO |
-| `SupervisorDemo` | `Supervisor123` | EMPLEADO + rol personalizado "Supervisor de turno" |
+| `empleado` | `empleado123` | EMPLOYEE |
+| `SupervisorDemo` | `Supervisor123` | EMPLOYEE + rol personalizado "Supervisor de turno" |
 
-El seed mínimo (`npm run db:seed`, `prisma/seed.ts`) crea en su lugar `admin`/`admin123`
-(SUPERADMIN) y `maria`/`emp123` (EMPLEADO). Las credenciales del despliegue demo en la
-nube pueden diferir de las de los seeds locales.
+El seed mínimo (`npm run db:seed`) crea en su lugar `admin`/`admin123` (SUPERADMIN) y
+`maria`/`emp123` (EMPLOYEE).
 
 ## Comandos
 
 | Comando | Descripción |
 |---|---|
-| `npm run dev` | Servidor de desarrollo (localhost:3000). |
-| `npm run build` | `prisma generate` + build de producción. |
-| `npm run lint` | ESLint. |
-| `npm run test` | Vitest (tests unitarios). |
-| `npm run db:seed` | Seed mínimo (`prisma/seed.ts`). |
-| `npx tsx prisma/seed-local.ts` | Seed integral de demostración. |
-| `npx prisma db push` | Aplicar el schema a la BD (crea/actualiza tablas). |
-| `npx prisma studio` | GUI de base de datos. |
-| `npx prisma generate` | Regenerar el cliente Prisma (`src/generated/prisma`). |
+| `npm run dev` | Servidor de desarrollo en el puerto 3000 |
+| `npm run build` | Build de producción |
+| `npm run lint` | ESLint |
+| `npm run test` | Pruebas unitarias y de integración |
+| `npm run test:coverage` | Pruebas con cobertura |
+| `npm run test:e2e` | Pruebas de navegador |
+| `npm run test:mutation` | Pruebas de mutación |
+| `npx prisma db push` | Aplicar el schema a la base de datos |
+| `npx prisma studio` | Explorar la base de datos |
+| `npm run docs:screenshots` | Regenerar las capturas del manual |
+| `npm run docs:pdf` | Regenerar los PDF desde los `.md` |
 
-## Despliegue
+## Documentación
 
-Todos los despliegues salen de un único código base (`main`) y se diferencian
-**solo con Environment Variables en Vercel**. Ver [DESPLIEGUES.md](docs/operacion/DESPLIEGUES.md)
-para la topología, el runbook de promoción y el alta de clientes nuevos, y
-[BACKUP.md](docs/operacion/BACKUP.md) para los respaldos.
+| Documento | Contenido |
+|---|---|
+| [Manual de usuario](docs/manual/MANUAL_DE_USUARIO.md) | Cada función, paso a paso y por rol |
+| [Documentación técnica](docs/tecnica/DOCUMENTACION_COMPLETA_DEL_PROYECTO.md) | Arquitectura, base de datos, reglas de negocio y seguridad |
+| [Integración con inventario](docs/tecnica/INTEGRACION_INVENTARIO.md) | Contrato de permisos con Inventory Xpress |
+| [Despliegues](docs/operacion/DESPLIEGUES.md) | Promoción a clientes y alta de clientes nuevos |
+| [Copias de seguridad](docs/operacion/BACKUP.md) | Copias cifradas de Turso y restauración |
+| [Versiones](docs/releases/) | Pasos de despliegue de cada entrega |
+
+El Markdown es la fuente de los PDF: tras editar un `.md` del manual o de la documentación
+técnica, corre `npm run docs:pdf` antes de confirmar el cambio.
+
+## Licencia
+
+[PolyForm Noncommercial 1.0.0](LICENSE.md). Copyright 2026 Camilo1408.
+
+El código está a la vista, pero no es *open source* en el sentido de la OSI, porque la licencia
+limita el uso comercial.
+
+- **Puedes** usarlo, estudiarlo, modificarlo y compartirlo sin fines comerciales: para aprender, en proyectos personales, o en instituciones educativas, entidades públicas y organizaciones benéficas.
+- **Al compartirlo**, incluye la licencia y su línea `Required Notice`.
+- **No puedes** venderlo, ofrecerlo como servicio de pago ni usarlo para operar un negocio con ánimo de lucro sin un permiso aparte.
+
+Para pedir un permiso comercial, [abre un issue](https://github.com/Camilo1408/Nomina-Xpress/issues).
+Este resumen es orientativo; el texto que vale es el de [LICENSE.md](LICENSE.md). Las dependencias
+conservan sus propias licencias.
