@@ -24,6 +24,16 @@ export function isColombianHoliday(date: Date): boolean {
   }
 }
 
+/** Nombre del festivo nacional de esa fecha, o null si no lo es (las conmemoraciones no cuentan). */
+export function colombianHolidayName(date: Date): string | null {
+  try {
+    const result = hd.isHoliday(date);
+    return (result && result.find((h) => h.type === "public")?.name) || null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Devuelve true si la fecha es domingo o festivo colombiano.
  * Si un día es ambos (domingo festivo), se trata como un solo día especial.

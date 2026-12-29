@@ -140,6 +140,8 @@ export const ROUTES: Record<string, RouteEntry> = {
   "admin/time-entries POST": {
     permiso: P.TIME_ENTRIES_CREATE, cuerpo: (r) => ({ employeeId: r.ana.id, date: "2026-11-05", checkIn: "08:00", checkOut: "16:00" }),
   },
+  "admin/time-entries/export/excel GET": { permiso: P.TIME_ENTRIES_EXPORT, query: TODO_EL_RANGO, sinTexto: true },
+  "admin/time-entries/export/pdf GET": { permiso: P.TIME_ENTRIES_EXPORT, query: TODO_EL_RANGO, sinTexto: true },
   "admin/time-entries/[id] PUT": { permiso: P.TIME_ENTRIES_EDIT, ids: id("horas"), cuerpo: () => ({ notes: "x" }) },
   "admin/time-entries/[id] DELETE": { permiso: P.TIME_ENTRIES_DELETE, ids: id("horas"), idempotente: true },
 

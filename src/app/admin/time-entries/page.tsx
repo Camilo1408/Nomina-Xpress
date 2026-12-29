@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Plus, ChevronLeft, ChevronRight } from "lucide-react";
 import { formatDate, formatTime, formatHours, todayColombia } from "@/lib/utils";
 import { TimeEntryActions } from "@/components/admin/time-entries/TimeEntryActions";
+import { HoursReportButtons } from "@/components/admin/time-entries/HoursReportButtons";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { requirePagePermission } from "@/lib/require-permission";
 import { PERMISSIONS } from "@/lib/permission-keys";
@@ -27,6 +28,7 @@ export default async function TimeEntriesPage({
   const canCreate = permissions.has(PERMISSIONS.TIME_ENTRIES_CREATE);
   const canEdit = permissions.has(PERMISSIONS.TIME_ENTRIES_EDIT);
   const canDelete = permissions.has(PERMISSIONS.TIME_ENTRIES_DELETE);
+  const canExport = permissions.has(PERMISSIONS.TIME_ENTRIES_EXPORT);
   const sp = await searchParams;
 
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota" }).format(new Date());
@@ -135,6 +137,8 @@ export default async function TimeEntriesPage({
           Filtrar
         </Button>
       </form>
+
+      {canExport && <HoursReportButtons from={from} to={to} employeeId={sp.employeeId} empty={total === 0} />}
 
       <div className="bg-white rounded-lg border border-[#E0D5CA] shadow-[0_1px_3px_rgba(44,31,21,0.08)] overflow-x-auto">
         <table className="w-full min-w-[640px] text-sm">

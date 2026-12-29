@@ -227,6 +227,24 @@ completo a **tarifa especial**.
 La lista tiene filtros de **Desde / Hasta**, **Personal** y **Por página** (10, 15 o 20
 registros; por defecto 15). Los filtros se conservan al cambiar de página.
 
+### Descargar el reporte de horas
+
+Con los botones **Descargar PDF** y **Descargar Excel** obtienes las horas trabajadas del
+período. El reporte usa las fechas y el empleado **del filtro aplicado**: si cambias un filtro,
+pulsa **Filtrar** antes de descargar. Con **Personal: Todos** salen todos los que trabajaron en
+esas fechas, incluidos los que ya se retiraron.
+
+- **PDF:** una hoja por empleado, con la entrada y la salida de cada día, los **dos turnos** si
+  fue turno partido, el total de horas y un espacio para la firma.
+- **Excel:** una hoja **Resumen** con los totales de cada empleado y otra **Detalle por día** que
+  puedes filtrar y sumar.
+- Los **domingos y festivos** aparecen resaltados y con el nombre del festivo.
+- Un turno **sin salida** se muestra, pero no suma horas.
+- El rango máximo es de un año. Si el PDF queda demasiado largo, el sistema te pide acortar el rango o usar Excel. El reporte no incluye valores en dinero.
+
+Necesita el permiso **Descargar reporte de horas (PDF y Excel)**. ADMIN, SUPERADMIN y
+PROPRIETARY ya lo tienen; en un rol personalizado hay que activarlo.
+
 **Editar un registro:** el ícono de lápiz permite corregir horas, fecha y **también
 reasignar el registro a otro empleado**. Al mover el registro se vuelven a validar las
 reglas del día destino (máximo 2 turnos, sin solapes y tope de 15 h).

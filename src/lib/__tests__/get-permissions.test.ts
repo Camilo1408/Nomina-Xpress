@@ -77,3 +77,11 @@ describe("permisos de exportación de propinas", () => {
     expect(PERMISSION_LABELS["tips:export_excel"]).toBe("Exportar Excel de propinas");
   });
 });
+
+describe("permiso para descargar el reporte de horas", () => {
+  it("lo tienen ADMIN y SUPERADMIN, no el empleado, y tiene etiqueta", () => {
+    for (const role of ["ADMIN", "SUPERADMIN"]) expect(BASE_ROLE_PERMISSIONS[role]).toContain(PERMISSIONS.TIME_ENTRIES_EXPORT);
+    expect(BASE_ROLE_PERMISSIONS.EMPLOYEE).not.toContain(PERMISSIONS.TIME_ENTRIES_EXPORT);
+    expect(PERMISSION_LABELS["time_entries:export"]).toBe("Descargar reporte de horas (PDF y Excel)");
+  });
+});
